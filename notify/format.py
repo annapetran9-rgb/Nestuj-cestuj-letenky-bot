@@ -103,8 +103,8 @@ def format_telegram(
     lines.append("")
     direct = airline_link(observation)
     if direct:
-        lines.append(f'🛒 <a href="{direct[1]}">Koupit u dopravce ({direct[0]})</a>')
         lines.append(f'🔎 <a href="{flight_url}">Porovnat ceny</a>')
+        lines.append(f'🛒 <a href="{direct[1]}">Koupit u dopravce ({direct[0]})</a>')
     else:
         lines.append(f'🔎 <a href="{flight_url}">Porovnat ceny a koupit</a>')
     lines.append(f'🏨 <a href="{page_url}">Kde spát a co vidět</a>')
@@ -239,18 +239,20 @@ def format_email(deals: list[EmailDeal]) -> tuple[str, str, str]:
         source = SOURCE_LABELS.get(obs.source, obs.source)
         observed = obs.observed_at.strftime("%-d. %-m. %H:%M")
         direct = airline_link(obs)
+        # Primární (oranžové) je vždy „Porovnat ceny" (Aviasales, provize),
+        # sekundární (zelené obrysové) „Koupit u dopravce".
         if direct:
-            main_label, main_url = f"Koupit u dopravce ({direct[0]})", direct[1]
+            main_label, main_url = "Porovnat ceny", flight_url
             # Sekundární tlačítko jako „btn-outline" na webu: zelený text a rámeček,
             # po najetí zelené pozadí a bílý text (hover umí Apple Mail, Gmail
             # i většina mobilů; jinde zůstane obrysové).
             compare_html = (
                 '<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:10px"><tr>'
                 f'<td style="border-radius:10px;padding:0">'
-                f'<a href="{escape(flight_url)}" class="btn-outline" style="display:inline-block;'
+                f'<a href="{escape(direct[1])}" class="btn-outline" style="display:inline-block;'
                 f"padding:10px 18px;border:2px solid {PRIMARY};border-radius:10px;"
                 f"font-family:{FONT_BODY};font-size:15px;font-weight:600;color:{PRIMARY};"
-                f'text-decoration:none">Porovnat ceny</a></td></tr></table>'
+                f'text-decoration:none">{escape(f"Koupit u dopravce ({direct[0]})")}</a></td></tr></table>'
             )
             direct_note = (
                 f'<div style="font-family:{FONT_BODY};font-size:12px;color:{MUTED};margin-top:8px">'
@@ -293,8 +295,8 @@ def format_email(deals: list[EmailDeal]) -> tuple[str, str, str]:
             f"Cena: {_money(obs.price_czk)}"
             + (f" ({_money(verdict.total_cost_czk)} i s dopravou na letiště)" if access > 0 else ""),
             *[f"- {r}" for r in verdict.reasons],
-            *([f"Koupit u dopravce ({direct[0]}): {direct[1]}"] if direct else []),
             f"Porovnat ceny: {flight_url}",
+            *([f"Koupit u dopravce ({direct[0]}): {direct[1]}"] if direct else []),
             f"Kde spát a co vidět: {page_url}",
             f"Zdroj {source}, cena zjištěna {observed} UTC.",
         ]))
