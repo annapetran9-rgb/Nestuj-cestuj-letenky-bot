@@ -241,9 +241,16 @@ def format_email(deals: list[EmailDeal]) -> tuple[str, str, str]:
         direct = airline_link(obs)
         if direct:
             main_label, main_url = f"Koupit u dopravce ({direct[0]})", direct[1]
+            # Sekundární tlačítko jako „btn-outline" na webu: zelený text a rámeček,
+            # po najetí zelené pozadí a bílý text (hover umí Apple Mail, Gmail
+            # i většina mobilů; jinde zůstane obrysové).
             compare_html = (
-                f'<a href="{escape(flight_url)}" style="color:{PRIMARY};text-decoration:underline">'
-                f"Porovnat ceny</a>&nbsp;&nbsp;·&nbsp;&nbsp;"
+                '<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:10px"><tr>'
+                f'<td style="border-radius:10px;padding:0">'
+                f'<a href="{escape(flight_url)}" class="btn-outline" style="display:inline-block;'
+                f"padding:10px 18px;border:2px solid {PRIMARY};border-radius:10px;"
+                f"font-family:{FONT_BODY};font-size:15px;font-weight:600;color:{PRIMARY};"
+                f'text-decoration:none">Porovnat ceny</a></td></tr></table>'
             )
             direct_note = (
                 f'<div style="font-family:{FONT_BODY};font-size:12px;color:{MUTED};margin-top:8px">'
@@ -266,12 +273,13 @@ def format_email(deals: list[EmailDeal]) -> tuple[str, str, str]:
   {price_note}
   <ul style="font-family:{FONT_BODY};font-size:14px;line-height:1.45;color:{MUTED};padding-left:18px;margin:12px 0 16px">{reasons}</ul>
   <table role="presentation" cellpadding="0" cellspacing="0"><tr>
-    <td style="background:{ACCENT};border-radius:10px">
+    <td style="background:{ACCENT};border-radius:10px;padding:0">
       <a href="{escape(main_url)}" style="display:inline-block;padding:12px 20px;font-family:{FONT_BODY};font-size:15px;font-weight:600;color:#ffffff;text-decoration:none">{escape(main_label)}</a>
     </td>
   </tr></table>
-  <div style="font-family:{FONT_BODY};font-size:15px;font-weight:500;margin-top:12px">
-    {compare_html}<a href="{escape(page_url)}" style="color:{PRIMARY};text-decoration:underline">Kde spát a co vidět</a>
+  {compare_html}
+  <div style="font-family:{FONT_BODY};font-size:15px;font-weight:500;margin-top:14px">
+    <a href="{escape(page_url)}" style="color:{PRIMARY};text-decoration:underline">Kde spát a co vidět</a>
   </div>
   {direct_note}
   <div style="font-family:{FONT_BODY};font-size:12px;color:{MUTED};margin-top:14px">Zdroj {escape(source)}, cena zjištěna {observed} UTC.</div>
@@ -304,7 +312,8 @@ def format_email(deals: list[EmailDeal]) -> tuple[str, str, str]:
     html = f"""<!doctype html>
 <html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
-<style>@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Outfit:wght@400;500;600&display=swap');</style>
+<style>@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Outfit:wght@400;500;600&display=swap');
+a.btn-outline:hover {{ background-color:{PRIMARY} !important; color:#ffffff !important; }}</style>
 </head>
 <body style="margin:0;padding:0;background:{BG};font-family:{FONT_BODY};color:{TEXT}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{BG}">
