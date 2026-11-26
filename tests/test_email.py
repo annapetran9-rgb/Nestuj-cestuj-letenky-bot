@@ -1,4 +1,4 @@
-"""E-mailová upozornění — formát a tělo požadavku pro Brevo. Bez sítě."""
+"""E-mailová upozornění — formát a kampaň v Ecomailu. Bez sítě."""
 from __future__ import annotations
 
 from datetime import date
@@ -7,7 +7,7 @@ from analysis.baseline import compute_baseline
 from analysis.scoring import score_fare
 from collectors.base import FareObservation
 from notify.format import email_subject, format_email
-from notify.mailer import build_payload, send_email
+from notify.mailer import build_campaign, send_campaign
 
 HISTORY = [15500, 16200, 14800, 17000, 15900, 16500, 14900, 15200] * 5
 
@@ -52,14 +52,26 @@ def test_html_je_escapovany():
     assert '&amp;b=&quot;2&quot;' in html
 
 
-def test_payload_pro_brevo():
-    payload = build_payload("letenky@nestuj-cestuj.cz", "ja@example.com",
-                            "Předmět", "<p>x</p>", "x")
-    assert payload["sender"]["email"] == "letenky@nestuj-cestuj.cz"
-    assert payload["to"] == [{"email": "ja@example.com"}]
-    assert payload["htmlContent"] == "<p>x</p>"
+def test_kampan_jde_na_segment_letenky():
+    payload = build_campaign("Akční letenky (robot)", "Předmět", "<p>x</p>",
+                             "letenky@nestuj-cestuj.cz", 3, "5c36008811e45")
+    assert payload["recepient_lists"] == {
+        "segments": [{"id": "5c36008811e45", "list": 3}]
+    }
+    assert payload["from_email"] == "letenky@nestuj-cestuj.cz"
+    assert payload["html_text"] == "<p>x</p>"
+    # chytré doručování nesmí akční letenku přeskočit
+    assert payload["smart_delivery"] == {"sending_policy_id": "unlimited"}
+
+
+def test_email_obsahuje_odhlaseni():
+    _, html, _ = format_email([deal(9900)])
+    assert "*|UNSUB|*" in html
 
 
 def test_bez_nastaveni_se_nic_neposle():
-    assert send_email("", "a@b.cz", "c@d.cz", "s", "h", "t") is False
-    assert send_email("key", "", "c@d.cz", "s", "h", "t") is False
+    assert send_campaign("", "a@b.cz", 3, "seg", "t", "s", "h") is False
+    assert send_campaign("key", "", 3, "seg", "t", "s", "h") is False
+    assert send_campaign("key", "a@b.cz", "", "seg", "t", "s", "h") is False
+    assert send_campaign("key", "a@b.cz", 3, "", "t", "s", "h") is False
+    assert send_campaign("key", "a@b.cz", "neni-cislo", "seg", "t", "s", "h") is False

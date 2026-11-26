@@ -84,10 +84,12 @@ Tento soubor je závazný. Když se v něm něco neshoduje s kódem, ptej se —
 - [ ] 3. GitHub Actions cron, 2–4 týdny sběr dat naprázdno
 - [x] 4a. Scoring a detekce chybových cen (zbývá verifikace přes SerpApi)
 - [x] 5a. Telegram notifier + univerzální stránka `/nabidka` (žije v repu webu: `nabidka.html` + `js/nabidka.js`)
-- [x] 5b. E-mailová upozornění přes Brevo (`notify/mailer.py`), zatím jen majitelce
+- [x] 5b. E-mailová upozornění jako kampaň v Ecomailu na segment LETENKY (`notify/mailer.py`);
+  dokud je v segmentu jen majitelka, chodí jen jí
 - [ ] 6. Grafové skládání tras (open-jaw, víceúsekové cesty) — sběr úseků běží od 26. 11. 2026
   (jednosměrky tam/zpět + `CONNECTION_HUBS`), samotné skládání zatím chybí
-- [ ] 7. Cloudflare Worker, formulář, double opt-in, denní digest
+- [ ] 7. Formulář na webu (přes stávající `api/subscribe.php` webu → Ecomail, preference
+  „Levné letenky"), denní souhrn místo e-mailu po každém běhu
 
 Když dokončíš milník, zaškrtni ho tady.
 
@@ -98,7 +100,8 @@ Když dokončíš milník, zaškrtni ho tady.
 - Stránka `/nabidka` je v repu webu (Nestůj, cestuj web), ne tady. Ubytování řeší
   odkazy na Booking/Airbnb/Hostelworld, které Stay22 (letmeallez) po souhlasu s cookies
   převede na provizní. Odkaz na letenku si stránka skládá sama — z URL ho nikdy nebere.
-- `worker/` — stub pro 7. milník, Brevo endpoint ověřit v dokumentaci.
+- `worker/` — zastaralý stub (Cloudflare + Brevo). Web už má přihlašování do Ecomailu
+  v `api/subscribe.php`, 7. milník půjde tudy; worker lze smazat.
 - `analysis/distance.py` — souřadnice jen pro vybraná letiště, rozšiřuj podle potřeby.
 - `tests/fixtures/` — obě fixtures jsou ručně sestavené, ne reálné odpovědi API.
   Až to půjde, nahraď je skutečnou odpovědí Ryanairu a Travelpayouts.

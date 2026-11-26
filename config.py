@@ -37,10 +37,10 @@ class Settings:
     sqlite_path: str = "flight_deals.db"
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
-    brevo_api_key: str = ""
-    brevo_list_id: str = ""
-    alert_email_from: str = ""   # odesílatel, musí být ověřený v Brevu
-    alert_email_to: str = ""     # kam chodí upozornění (zatím jen tobě)
+    ecomail_api_key: str = ""
+    ecomail_list_id: str = ""    # seznam „Nestůj, cestuj! - odběratelé"
+    ecomail_segment_id: str = "" # segment LETENKY
+    alert_email_from: str = ""   # odesílatel, doména ověřená v Ecomailu
     site_base_url: str = "https://nestuj-cestuj.cz"
 
     # Prahy pro vyhodnocování
@@ -58,10 +58,10 @@ class Settings:
             sqlite_path=os.environ.get("SQLITE_PATH", "flight_deals.db").strip(),
             telegram_bot_token=os.environ.get("TELEGRAM_BOT_TOKEN", "").strip(),
             telegram_chat_id=os.environ.get("TELEGRAM_CHAT_ID", "").strip(),
-            brevo_api_key=os.environ.get("BREVO_API_KEY", "").strip(),
-            brevo_list_id=os.environ.get("BREVO_LIST_ID", "").strip(),
+            ecomail_api_key=os.environ.get("ECOMAIL_API_KEY", "").strip(),
+            ecomail_list_id=os.environ.get("ECOMAIL_LIST_ID", "").strip(),
+            ecomail_segment_id=os.environ.get("ECOMAIL_SEGMENT_ID", "").strip(),
             alert_email_from=os.environ.get("ALERT_EMAIL_FROM", "").strip(),
-            alert_email_to=os.environ.get("ALERT_EMAIL_TO", "").strip(),
             site_base_url=os.environ.get(
                 "SITE_BASE_URL", "https://nestuj-cestuj.cz"
             ).strip().rstrip("/"),

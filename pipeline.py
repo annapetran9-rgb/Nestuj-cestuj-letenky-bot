@@ -280,14 +280,17 @@ def analyze(settings: Settings, notify: bool, hours: int = 24) -> int:
             found.append((obs, verdict, flight_url, page_url, fingerprint, telegram_ok))
 
         email_ok = False
-        if notify and found and settings.brevo_api_key and settings.alert_email_to:
-            subject, html, text = format_email(
+        if notify and found and settings.ecomail_api_key:
+            subject, html, _ = format_email(
                 [(obs, verdict, flight_url, page_url)
                  for obs, verdict, flight_url, page_url, _, _ in found]
             )
-            email_ok = mailer.send_email(
-                settings.brevo_api_key, settings.alert_email_from,
-                settings.alert_email_to, subject, html, text,
+            stamp = datetime.now(timezone.utc).strftime("%-d. %-m. %Y %H:%M UTC")
+            email_ok = mailer.send_campaign(
+                settings.ecomail_api_key, settings.alert_email_from,
+                settings.ecomail_list_id, settings.ecomail_segment_id,
+                title=f"Akční letenky (robot) {stamp}",
+                subject=subject, html=html,
             )
 
         # Za odeslané se nabídka považuje, když dorazila aspoň jedním kanálem.

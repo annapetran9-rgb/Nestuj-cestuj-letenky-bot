@@ -215,7 +215,9 @@ def format_email(deals: list[EmailDeal]) -> tuple[str, str, str]:
 {''.join(cards)}
 <tr><td style="padding:16px 20px;font-size:12px;color:#777;line-height:1.5">
   {escape(warning)}<br><br>
-  Tyhle e-maily posílá robot webu <a href="https://nestuj-cestuj.cz" style="color:#777">nestuj-cestuj.cz</a>.
+  Tyhle e-maily posílá robot webu <a href="https://nestuj-cestuj.cz" style="color:#777">nestuj-cestuj.cz</a>,
+  protože ses přihlásil/a k odběru akčních letenek.
+  <a href="*|UNSUB|*" style="color:#777">Odhlásit se</a>
 </td></tr>
 </table></td></tr></table></body></html>"""
 
