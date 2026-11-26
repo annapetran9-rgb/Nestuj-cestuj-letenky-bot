@@ -31,6 +31,16 @@ LONG_HAUL_MIN_KM = 4000
 DEAL_SCORE_THRESHOLD = 2.5
 
 
+def _decimal(value: float) -> str:
+    """0.58 → „0,58" — česká desetinná čárka."""
+    return f"{value:.2f}".replace(".", ",")
+
+
+def _czk(value: float) -> str:
+    """8500 → „8 500 Kč"."""
+    return f"{value:,.0f}".replace(",", " ") + " Kč"
+
+
 @dataclass(frozen=True, slots=True)
 class Verdict:
     """Výsledek vyhodnocení jedné nabídky."""
@@ -77,7 +87,7 @@ def score_fare(
         return Verdict(
             is_deal=False, is_error_fare=False, score=0.0, total_cost_czk=total,
             rejected_because=(
-                f"nad stropem pro {region.name} "
+                f"nad stropem pro {region.for_name} "
                 f"({total:.0f} > {region.hard_cap(rt):.0f} Kč)"
             ),
         )
@@ -90,7 +100,7 @@ def score_fare(
     if exceptional:
         score += 2.0
         reasons.append(
-            f"mimořádná cena pro {region.name} (pod {region.exceptional(rt):.0f} Kč)"
+            f"mimořádná cena pro {region.for_name} (pod {_czk(region.exceptional(rt))})"
         )
 
     # --- Signál: Kč/km u dálkových letů ---
@@ -104,10 +114,10 @@ def score_fare(
     if cpk is not None and distance and distance >= LONG_HAUL_MIN_KM:
         if cpk <= LONG_HAUL_CPK_THRESHOLD * 0.6:
             score += 2.0
-            reasons.append(f"extrémní {cpk:.2f} Kč/km")
+            reasons.append(f"extrémně levné: jen {_decimal(cpk)} Kč za kilometr")
         elif cpk <= LONG_HAUL_CPK_THRESHOLD:
             score += 1.0
-            reasons.append(f"výhodné {cpk:.2f} Kč/km")
+            reasons.append(f"výhodné: jen {_decimal(cpk)} Kč za kilometr")
 
     # --- Signály z vlastní historie ---
     drop = 0.0
@@ -123,10 +133,10 @@ def score_fare(
 
         if drop >= error_fare_drop_threshold:
             score += 2.0
-            reasons.append(f"o {drop * 100:.0f} % pod mediánem trasy")
+            reasons.append(f"o {drop * 100:.0f} % levnější než obvykle na této trase")
         elif drop >= deal_drop_threshold:
             score += 1.0
-            reasons.append(f"o {drop * 100:.0f} % pod mediánem trasy")
+            reasons.append(f"o {drop * 100:.0f} % levnější než obvykle na této trase")
     elif not exceptional:
         # Bez historie a bez absolutně mimořádné ceny nemáme co tvrdit.
         return Verdict(

@@ -29,7 +29,7 @@ from collectors.base import FareObservation, dedupe
 from config import Settings, load_dotenv
 from notify import mailer, telegram
 from notify.format import format_email, format_plain, format_telegram
-from notify.links import flight_link, offer_page_link
+from notify.links import aviasales_link, offer_page_link
 from storage.base import Store, open_store
 
 log = logging.getLogger("pipeline")
@@ -267,7 +267,9 @@ def analyze(settings: Settings, notify: bool, hours: int = 24) -> int:
                 settings.site_base_url,
                 store.destination_page_url(obs.destination),
             )
-            flight_url = flight_link(obs, settings.travelpayouts_marker)
+            # Odkaz na srovnání cen (Aviasales s markerem = provize). Nákup u dopravce
+            # doplní formátovače zprávy přes notify.links.airline_link.
+            flight_url = aviasales_link(obs, settings.travelpayouts_marker)
 
             # Telegram hned, nabídka po nabídce — u chybových cen rozhoduje
             # rychlost. E-mail až na konci jako jeden souhrn za celý běh.

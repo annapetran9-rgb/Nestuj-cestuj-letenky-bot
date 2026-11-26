@@ -147,3 +147,17 @@ def test_jednosmerka_ma_vlastni_strop():
     verdict = score_fare(fare(12000, round_trip=False), compute_baseline(ASIA_HISTORY))
     assert verdict.is_deal is False
     assert "nad stropem" in verdict.rejected_because
+
+
+def test_regiony_se_sklonuji():
+    """„mimořádná cena pro Asii", ne „pro Asie"."""
+    verdict = score_fare(fare(4000, round_trip=False), None)
+    assert any("pro Asii" in r for r in verdict.reasons), verdict.reasons
+    evropa = score_fare(fare(300, destination="BGY", round_trip=False), None)
+    assert any("pro Evropu" in r for r in evropa.reasons), evropa.reasons
+
+
+def test_cisla_s_desetinnou_carkou():
+    verdict = score_fare(fare(4000, round_trip=False), None)
+    km = [r for r in verdict.reasons if "kilometr" in r]
+    assert km and "," in km[0] and "." not in km[0]

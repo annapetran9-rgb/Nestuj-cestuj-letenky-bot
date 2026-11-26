@@ -8,6 +8,7 @@ from __future__ import annotations
 from analysis.airports import airport
 from analysis.scoring import Verdict
 from collectors.base import FareObservation
+from notify.links import airline_link
 
 SOURCE_LABELS = {
     "ryanair": "Ryanair",
@@ -28,12 +29,26 @@ def _money(amount: float | None) -> str:
     return f"{amount:,.0f}".replace(",", " ") + " Kč"
 
 
+def transfers_text(n: int) -> str:
+    """1 přestup, 2 přestupy, 5 přestupů."""
+    if n == 1:
+        return "1 přestup"
+    if 2 <= n <= 4:
+        return f"{n} přestupy"
+    return f"{n} přestupů"
+
+
 def _nights_word(n: int) -> str:
     if n == 1:
         return "noc"
     if 2 <= n <= 4:
         return "noci"
     return "nocí"
+
+
+def _is_deep(url: str) -> bool:
+    """Vede odkaz rovnou na vyhledávání letu (ne jen na úvodní stránku dopravce)?"""
+    return any(part in url for part in ("/select", "select-flight", "deeplink"))
 
 
 def trip_type(observation: FareObservation) -> str:
@@ -79,15 +94,20 @@ def format_telegram(
         )
 
     if observation.transfers:
-        lines.append(f"🛬 {observation.transfers}× přestup")
+        lines.append(f"🛬 {transfers_text(observation.transfers)}")
 
     if verdict.reasons:
         lines.append("")
         lines.extend(f"• {reason}" for reason in verdict.reasons)
 
     lines.append("")
-    lines.append(f'<a href="{flight_url}">Zobrazit letenku</a>')
-    lines.append(f'<a href="{page_url}">Kde spát a co vidět</a>')
+    direct = airline_link(observation)
+    if direct:
+        lines.append(f'🛒 <a href="{direct[1]}">Koupit u dopravce ({direct[0]})</a>')
+        lines.append(f'🔎 <a href="{flight_url}">Porovnat ceny</a>')
+    else:
+        lines.append(f'🔎 <a href="{flight_url}">Porovnat ceny a koupit</a>')
+    lines.append(f'🏨 <a href="{page_url}">Kde spát a co vidět</a>')
 
     source = SOURCE_LABELS.get(observation.source, observation.source)
     observed = observation.observed_at.strftime("%-d. %-m. %H:%M")
@@ -206,7 +226,7 @@ def format_email(deals: list[EmailDeal]) -> tuple[str, str, str]:
             escape(_dates(obs)),
         ]
         if obs.transfers:
-            details.append(f"{obs.transfers}× přestup")
+            details.append(transfers_text(obs.transfers))
         access = verdict.total_cost_czk - (obs.price_czk or 0)
         price_note = (
             f'<div style="font-family:{FONT_BODY};font-size:13px;color:{MUTED};margin-top:2px">'
@@ -218,6 +238,22 @@ def format_email(deals: list[EmailDeal]) -> tuple[str, str, str]:
         )
         source = SOURCE_LABELS.get(obs.source, obs.source)
         observed = obs.observed_at.strftime("%-d. %-m. %H:%M")
+        direct = airline_link(obs)
+        if direct:
+            main_label, main_url = f"Koupit u dopravce ({direct[0]})", direct[1]
+            compare_html = (
+                f'<a href="{escape(flight_url)}" style="color:{PRIMARY};text-decoration:underline">'
+                f"Porovnat ceny</a>&nbsp;&nbsp;·&nbsp;&nbsp;"
+            )
+            direct_note = (
+                f'<div style="font-family:{FONT_BODY};font-size:12px;color:{MUTED};margin-top:8px">'
+                "Cena přímo u dopravce se může mírně lišit."
+                + ("" if _is_deep(direct[1]) else " Let si na jeho webu vyhledej podle termínu výše.")
+                + "</div>"
+            )
+        else:
+            main_label, main_url = "Porovnat ceny a koupit", flight_url
+            compare_html, direct_note = "", ""
         cards.append(f"""
 <tr><td style="padding:0 20px 16px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;box-shadow:0 8px 30px rgba(48,70,48,0.06)">
@@ -231,12 +267,13 @@ def format_email(deals: list[EmailDeal]) -> tuple[str, str, str]:
   <ul style="font-family:{FONT_BODY};font-size:14px;line-height:1.45;color:{MUTED};padding-left:18px;margin:12px 0 16px">{reasons}</ul>
   <table role="presentation" cellpadding="0" cellspacing="0"><tr>
     <td style="background:{ACCENT};border-radius:10px">
-      <a href="{escape(flight_url)}" style="display:inline-block;padding:12px 20px;font-family:{FONT_BODY};font-size:15px;font-weight:600;color:#ffffff;text-decoration:none">Zobrazit letenku</a>
-    </td>
-    <td style="padding-left:14px">
-      <a href="{escape(page_url)}" style="font-family:{FONT_BODY};font-size:15px;font-weight:500;color:{PRIMARY};text-decoration:underline">Kde spát a co vidět</a>
+      <a href="{escape(main_url)}" style="display:inline-block;padding:12px 20px;font-family:{FONT_BODY};font-size:15px;font-weight:600;color:#ffffff;text-decoration:none">{escape(main_label)}</a>
     </td>
   </tr></table>
+  <div style="font-family:{FONT_BODY};font-size:15px;font-weight:500;margin-top:12px">
+    {compare_html}<a href="{escape(page_url)}" style="color:{PRIMARY};text-decoration:underline">Kde spát a co vidět</a>
+  </div>
+  {direct_note}
   <div style="font-family:{FONT_BODY};font-size:12px;color:{MUTED};margin-top:14px">Zdroj {escape(source)}, cena zjištěna {observed} UTC.</div>
 </td></tr></table>
 </td></tr>""")
@@ -248,7 +285,8 @@ def format_email(deals: list[EmailDeal]) -> tuple[str, str, str]:
             f"Cena: {_money(obs.price_czk)}"
             + (f" ({_money(verdict.total_cost_czk)} i s dopravou na letiště)" if access > 0 else ""),
             *[f"- {r}" for r in verdict.reasons],
-            f"Letenka: {flight_url}",
+            *([f"Koupit u dopravce ({direct[0]}): {direct[1]}"] if direct else []),
+            f"Porovnat ceny: {flight_url}",
             f"Kde spát a co vidět: {page_url}",
             f"Zdroj {source}, cena zjištěna {observed} UTC.",
         ]))

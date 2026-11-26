@@ -115,3 +115,32 @@ def test_u_kazde_nabidky_je_typ_letenky():
     assert "Zpáteční letenka" in format_telegram(obs, verdict, flight, page)
     assert "Jednosměrná letenka" in format_telegram(*ow)
     assert "jednosměrně" in email_subject([ow])
+
+
+def test_prestupy_se_sklonuji():
+    from notify.format import transfers_text
+    assert transfers_text(1) == "1 přestup"
+    assert transfers_text(2) == "2 přestupy"
+    assert transfers_text(5) == "5 přestupů"
+
+
+def test_tlacitko_koupit_u_dopravce():
+    from notify.format import format_telegram
+
+    obs = FareObservation(
+        source="travelpayouts", origin="BUD", destination="BGY",
+        depart_date=date(2027, 2, 10), price=900, currency="CZK", airline="W6",
+    ).with_czk(900)
+    verdict = score_fare(obs, None)
+    _, html, _ = format_email([(obs, verdict, "https://www.aviasales.com/x?marker=1", "https://web")])
+    assert "Koupit u dopravce (Wizz Air)" in html
+    assert "wizzair.com/cs-cz/booking/select-flight/BUD/BGY/2027-02-10/null" in html
+    assert "Porovnat ceny" in html and "marker=1" in html
+    assert "Koupit u dopravce (Wizz Air)" in format_telegram(obs, verdict, "https://a", "https://w")
+    # neznámý dopravce → jen srovnání
+    unknown = FareObservation(
+        source="travelpayouts", origin="PRG", destination="BKK",
+        depart_date=date(2027, 2, 10), price=9000, currency="CZK", airline="ZZ",
+    ).with_czk(9000)
+    _, html2, _ = format_email([(unknown, score_fare(unknown, None), "https://a", "https://w")])
+    assert "Koupit u dopravce" not in html2 and "Porovnat ceny a koupit" in html2

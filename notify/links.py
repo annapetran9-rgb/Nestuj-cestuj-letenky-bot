@@ -81,6 +81,8 @@ def offer_page_link(
         "iata": observation.destination,
         "zeme": info.country if info else "",
         "odlet": observation.origin,
+        # kód dopravce pro tlačítko „Koupit u dopravce" (stránka si ho ověří sama)
+        "dopravce": "FR" if observation.source == "ryanair" else (observation.airline or ""),
         "od": observation.depart_date.isoformat(),
         **(
             {"do": observation.return_date.isoformat()}
@@ -94,3 +96,111 @@ def offer_page_link(
     }
     clean = {k: v for k, v in params.items() if v != ""}
     return f"{site_base_url}/nabidka?{urlencode(clean)}"
+
+
+# --------------------------------------------------------------------------
+# Nákup přímo u dopravce
+# --------------------------------------------------------------------------
+# Lidé mají kupovat přímo u aerolinky (jistota při změnách a u chyb v ceně),
+# Aviasales zůstává jako „Porovnat ceny" — tam je provize přes marker.
+#
+# U Ryanairu, Wizz Airu a easyJetu známe odkaz rovnou na vyhledávání letu
+# (ověřeno v prohlížeči 26. 11. 2026). U ostatních vede odkaz na web aerolinky,
+# kde si člověk let vyhledá sám. Neznámá aerolinka → tlačítko se neukáže.
+
+#: IATA kód → (název, web). Kořenové domény přesměrují na českou verzi samy.
+AIRLINES: dict[str, tuple[str, str]] = {
+    "FR": ("Ryanair", "https://www.ryanair.com/cz/cs"),
+    "W6": ("Wizz Air", "https://wizzair.com/cs-cz"),
+    "W4": ("Wizz Air", "https://wizzair.com/cs-cz"),
+    "W9": ("Wizz Air", "https://wizzair.com/cs-cz"),
+    "5W": ("Wizz Air", "https://wizzair.com/cs-cz"),
+    "U2": ("easyJet", "https://www.easyjet.com/cs"),
+    "EC": ("easyJet", "https://www.easyjet.com/cs"),
+    "DS": ("easyJet", "https://www.easyjet.com/cs"),
+    "QS": ("Smartwings", "https://www.smartwings.com"),
+    "EW": ("Eurowings", "https://www.eurowings.com"),
+    "VY": ("Vueling", "https://www.vueling.com"),
+    "HV": ("Transavia", "https://www.transavia.com"),
+    "PC": ("Pegasus", "https://www.flypgs.com"),
+    "LS": ("Jet2", "https://www.jet2.com"),
+    "DY": ("Norwegian", "https://www.norwegian.com"),
+    "D8": ("Norwegian", "https://www.norwegian.com"),
+    "LH": ("Lufthansa", "https://www.lufthansa.com"),
+    "OS": ("Austrian Airlines", "https://www.austrian.com"),
+    "LX": ("Swiss", "https://www.swiss.com"),
+    "LO": ("LOT", "https://www.lot.com"),
+    "KL": ("KLM", "https://www.klm.com"),
+    "AF": ("Air France", "https://www.airfrance.com"),
+    "BA": ("British Airways", "https://www.britishairways.com"),
+    "IB": ("Iberia", "https://www.iberia.com"),
+    "TP": ("TAP Air Portugal", "https://www.flytap.com"),
+    "AY": ("Finnair", "https://www.finnair.com"),
+    "SK": ("SAS", "https://www.flysas.com"),
+    "A3": ("Aegean", "https://www.aegeanair.com"),
+    "JU": ("Air Serbia", "https://www.airserbia.com"),
+    "TK": ("Turkish Airlines", "https://www.turkishairlines.com"),
+    "QR": ("Qatar Airways", "https://www.qatarairways.com"),
+    "EK": ("Emirates", "https://www.emirates.com"),
+    "EY": ("Etihad", "https://www.etihad.com"),
+    "FZ": ("flydubai", "https://www.flydubai.com"),
+    "WY": ("Oman Air", "https://www.omanair.com"),
+    "ET": ("Ethiopian Airlines", "https://www.ethiopianairlines.com"),
+    "MS": ("EgyptAir", "https://www.egyptair.com"),
+    "AT": ("Royal Air Maroc", "https://www.royalairmaroc.com"),
+    "SQ": ("Singapore Airlines", "https://www.singaporeair.com"),
+    "CX": ("Cathay Pacific", "https://www.cathaypacific.com"),
+    "TG": ("Thai Airways", "https://www.thaiairways.com"),
+    "MH": ("Malaysia Airlines", "https://www.malaysiaairlines.com"),
+    "VN": ("Vietnam Airlines", "https://www.vietnamairlines.com"),
+    "PR": ("Philippine Airlines", "https://www.philippineairlines.com"),
+    "GA": ("Garuda Indonesia", "https://www.garuda-indonesia.com"),
+    "UL": ("SriLankan Airlines", "https://www.srilankan.com"),
+    "AI": ("Air India", "https://www.airindia.com"),
+    "KE": ("Korean Air", "https://www.koreanair.com"),
+    "NH": ("ANA", "https://www.ana.co.jp"),
+    "JL": ("Japan Airlines", "https://www.jal.co.jp"),
+    "UA": ("United", "https://www.united.com"),
+    "DL": ("Delta", "https://www.delta.com"),
+    "AA": ("American Airlines", "https://www.aa.com"),
+    "AC": ("Air Canada", "https://www.aircanada.com"),
+    "LA": ("LATAM", "https://www.latamairlines.com"),
+}
+
+
+def _wizz_link(obs: FareObservation) -> str:
+    back = obs.return_date.isoformat() if obs.return_date else "null"
+    return (
+        "https://wizzair.com/cs-cz/booking/select-flight/"
+        f"{obs.origin}/{obs.destination}/{obs.depart_date.isoformat()}/{back}/1/0/0/null"
+    )
+
+
+def _easyjet_link(obs: FareObservation) -> str:
+    params = {
+        "lang": "CS", "dep": obs.origin, "dest": obs.destination,
+        "dd": obs.depart_date.isoformat(), "apax": 1, "cpax": 0, "ipax": 0,
+    }
+    if obs.return_date:
+        params["rd"] = obs.return_date.isoformat()
+    return "https://www.easyjet.com/deeplink?" + urlencode(params)
+
+
+def airline_link(observation: FareObservation) -> tuple[str, str] | None:
+    """(název dopravce, odkaz) pro nákup napřímo, nebo None když dopravce neznáme."""
+    code = (observation.airline or "").upper()
+    if observation.source == "ryanair":
+        code = "FR"
+    if code not in AIRLINES:
+        return None
+    name, homepage = AIRLINES[code]
+    if code == "FR":
+        from collectors.ryanair import booking_link
+
+        return name, booking_link(observation.origin, observation.destination,
+                                  observation.depart_date, observation.return_date)
+    if name == "Wizz Air":
+        return name, _wizz_link(observation)
+    if name == "easyJet":
+        return name, _easyjet_link(observation)
+    return name, homepage

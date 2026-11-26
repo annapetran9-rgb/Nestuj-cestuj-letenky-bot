@@ -34,6 +34,12 @@ class Region:
     exceptional_czk: float     # zpáteční: pod tuto cenu je to akce i bez historie
     hard_cap_oneway_czk: float     # totéž pro jednosměrnou letenku
     exceptional_oneway_czk: float
+    name_acc: str = ""             # 4. pád pro texty „mimořádná cena pro Asii"
+
+    @property
+    def for_name(self) -> str:
+        """Název ve 4. pádě — „pro Evropu", „pro Asii", „pro Blízký východ"."""
+        return self.name_acc or self.name
 
     def hard_cap(self, round_trip: bool) -> float:
         return self.hard_cap_czk if round_trip else self.hard_cap_oneway_czk
@@ -47,14 +53,14 @@ class Region:
 #: označil za „mimořádnou" skoro každou letenku a signál by nic neříkal.
 REGIONS: dict[str, Region] = {
     #                    klíč               název              zpáteční     jednosměrná
-    "evropa":          Region("evropa", "Evropa",                4500, 1200,   2500, 450),
-    "blizky-vychod":   Region("blizky-vychod", "Blízký východ",  8000, 4500,   5000, 2500),
-    "afrika":          Region("afrika", "Afrika",               10000, 5500,   6000, 3000),
-    "asie":            Region("asie", "Asie",                   14000, 8500,   8500, 4500),
-    "severni-amerika": Region("severni-amerika", "Severní Amerika", 12000, 6500, 7500, 3500),
-    "stredni-amerika": Region("stredni-amerika", "Střední Amerika", 15000, 9000, 9000, 5000),
-    "jizni-amerika":   Region("jizni-amerika", "Jižní Amerika", 16000, 10000, 10000, 5500),
-    "oceanie":         Region("oceanie", "Oceánie",             20000, 13000, 12000, 7000),
+    "evropa":          Region("evropa", "Evropa",                4500, 1200,   2500, 450, "Evropu"),
+    "blizky-vychod":   Region("blizky-vychod", "Blízký východ",  8000, 4500,   5000, 2500, "Blízký východ"),
+    "afrika":          Region("afrika", "Afrika",               10000, 5500,   6000, 3000, "Afriku"),
+    "asie":            Region("asie", "Asie",                   14000, 8500,   8500, 4500, "Asii"),
+    "severni-amerika": Region("severni-amerika", "Severní Amerika", 12000, 6500, 7500, 3500, "Severní Ameriku"),
+    "stredni-amerika": Region("stredni-amerika", "Střední Amerika", 15000, 9000, 9000, 5000, "Střední Ameriku"),
+    "jizni-amerika":   Region("jizni-amerika", "Jižní Amerika", 16000, 10000, 10000, 5500, "Jižní Ameriku"),
+    "oceanie":         Region("oceanie", "Oceánie",             20000, 13000, 12000, 7000, "Oceánii"),
 }
 
 #: Odletová letiště dostupná z ČR a odhad nákladu na dopravu tam a zpět (CZK).
