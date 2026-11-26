@@ -109,6 +109,21 @@ def format_plain(
 # E-mail
 # --------------------------------------------------------------------------
 
+#: Barvy a fonty webu nestuj-cestuj.cz (css/style.css). Fonty Baloo 2 a Outfit
+#: zobrazí Apple Mail a většina mobilních klientů; Gmail a Outlook je neumí
+#: a použijí náhradní písmo ze seznamu.
+PRIMARY = "#304630"
+ACCENT = "#D67230"
+BG = "#F4F0E6"
+BG_LIGHT = "#FAF8F4"
+TEXT = "#1D261D"
+MUTED = "#4B5A4B"
+FONT_HEADING = "'Baloo 2','Trebuchet MS',Arial,sans-serif"
+FONT_BODY = "'Outfit','Helvetica Neue',Helvetica,Arial,sans-serif"
+#: Logo z hlavičky webu. WebP zobrazí Apple Mail, Gmail i mobily; až bude na webu
+#: nasazené images/logo-nestuj-cestuj-email.png, přepni sem PNG (kvůli Outlooku).
+LOGO_URL = "https://nestuj-cestuj.cz/images/logo-nestuj-cestuj.webp"
+
 #: Jedna nabídka v e-mailu: pozorování, verdikt, odkaz na letenku, odkaz na web.
 EmailDeal = tuple[FareObservation, Verdict, str, str]
 
@@ -155,7 +170,12 @@ def format_email(deals: list[EmailDeal]) -> tuple[str, str, str]:
     cards: list[str] = []
     texts: list[str] = []
     for obs, verdict, flight_url, page_url in ordered:
-        label = "⚠️ Možná chyba v ceně · " if verdict.is_error_fare else ""
+        badge = (
+            f'<div style="display:inline-block;background:{ACCENT};color:#ffffff;'
+            f'font-family:{FONT_BODY};font-size:12px;font-weight:600;padding:4px 10px;'
+            f'border-radius:999px;margin-bottom:10px">⚠️ Možná chyba v ceně</div>'
+            if verdict.is_error_fare else ""
+        )
         details = [
             f"{escape(_place(obs.origin))} → {escape(_place(obs.destination))}",
             escape(_dates(obs)),
@@ -164,26 +184,35 @@ def format_email(deals: list[EmailDeal]) -> tuple[str, str, str]:
             details.append(f"{obs.transfers}× přestup")
         access = verdict.total_cost_czk - (obs.price_czk or 0)
         price_note = (
-            f'<br><span style="color:#666;font-size:13px">'
-            f"{_money(verdict.total_cost_czk)} i s dopravou na letiště</span>"
+            f'<div style="font-family:{FONT_BODY};font-size:13px;color:{MUTED};margin-top:2px">'
+            f"{_money(verdict.total_cost_czk)} i s dopravou na letiště</div>"
             if access > 0 else ""
         )
         reasons = "".join(
-            f'<li style="margin:2px 0">{escape(r)}</li>' for r in verdict.reasons
+            f'<li style="margin:3px 0">{escape(r)}</li>' for r in verdict.reasons
         )
         source = SOURCE_LABELS.get(obs.source, obs.source)
         observed = obs.observed_at.strftime("%-d. %-m. %H:%M")
         cards.append(f"""
-<tr><td style="padding:16px 20px;border-bottom:1px solid #eee">
-  <div style="font-size:13px;color:#c0392b;font-weight:600">{label}</div>
-  <div style="font-size:18px;font-weight:700;margin:2px 0 6px">{escape(_headline(obs))}</div>
-  <div style="font-size:14px;color:#333;line-height:1.5">{'<br>'.join(details)}</div>
-  <div style="font-size:22px;font-weight:700;margin:8px 0 2px">{_money(obs.price_czk)}{price_note}</div>
-  <ul style="font-size:13px;color:#444;padding-left:18px;margin:8px 0">{reasons}</ul>
-  <a href="{escape(flight_url)}" style="display:inline-block;background:#D67230;color:#fff;text-decoration:none;padding:9px 16px;border-radius:6px;font-weight:600;font-size:14px">Zobrazit letenku</a>
-  &nbsp;
-  <a href="{escape(page_url)}" style="display:inline-block;color:#D67230;text-decoration:none;padding:9px 4px;font-size:14px">Kde spát a co vidět →</a>
-  <div style="font-size:12px;color:#888;margin-top:8px">Zdroj {escape(source)}, cena zjištěna {observed} UTC.</div>
+<tr><td style="padding:0 20px 16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;box-shadow:0 8px 30px rgba(48,70,48,0.06)">
+<tr><td style="padding:22px 22px 20px">
+  {badge}
+  <div style="font-family:{FONT_HEADING};font-size:24px;line-height:1.15;font-weight:700;color:{PRIMARY};margin:0 0 6px">{escape(_headline(obs))}</div>
+  <div style="font-family:{FONT_BODY};font-size:15px;line-height:1.55;color:{TEXT}">{'<br>'.join(details)}</div>
+  <div style="font-family:{FONT_HEADING};font-size:32px;line-height:1.1;font-weight:700;color:{PRIMARY};margin:14px 0 0">{_money(obs.price_czk)}</div>
+  {price_note}
+  <ul style="font-family:{FONT_BODY};font-size:14px;line-height:1.45;color:{MUTED};padding-left:18px;margin:12px 0 16px">{reasons}</ul>
+  <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+    <td style="background:{ACCENT};border-radius:10px">
+      <a href="{escape(flight_url)}" style="display:inline-block;padding:12px 20px;font-family:{FONT_BODY};font-size:15px;font-weight:600;color:#ffffff;text-decoration:none">Zobrazit letenku</a>
+    </td>
+    <td style="padding-left:14px">
+      <a href="{escape(page_url)}" style="font-family:{FONT_BODY};font-size:15px;font-weight:500;color:{PRIMARY};text-decoration:underline">Kde spát a co vidět</a>
+    </td>
+  </tr></table>
+  <div style="font-family:{FONT_BODY};font-size:12px;color:{MUTED};margin-top:14px">Zdroj {escape(source)}, cena zjištěna {observed} UTC.</div>
+</td></tr></table>
 </td></tr>""")
 
         texts.append("\n".join([
@@ -202,22 +231,37 @@ def format_email(deals: list[EmailDeal]) -> tuple[str, str, str]:
         "Ceny se mění po hodinách a některé zdroje mají zpoždění až několik dní. "
         "Než začneš plánovat, ověř si cenu na odkazu."
     )
+    count = len(ordered)
+    intro = (
+        "Máme pro tebe novou akční letenku." if count == 1
+        else f"Máme pro tebe {count} nové akční letenky." if count < 5
+        else f"Máme pro tebe {count} nových akčních letenek."
+    )
     html = f"""<!doctype html>
-<html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;background:#F4F0E6;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#222">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4F0E6;padding:16px 0">
-<tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:10px;overflow:hidden">
-<tr><td style="padding:18px 20px;background:#304630;color:#fff">
-  <div style="font-size:13px;opacity:.85">Nestůj, cestuj!</div>
-  <div style="font-size:20px;font-weight:700">Akční letenky</div>
+<html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+<style>@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Outfit:wght@400;500;600&display=swap');</style>
+</head>
+<body style="margin:0;padding:0;background:{BG};font-family:{FONT_BODY};color:{TEXT}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{BG}">
+<tr><td align="center" style="padding:20px 10px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:{BG_LIGHT};border-radius:24px;overflow:hidden">
+<tr><td style="background:{PRIMARY};padding:22px 22px">
+  <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+    <td style="padding-right:14px"><img src="{LOGO_URL}" width="56" height="56" alt="Nestůj, cestuj!" style="display:block;border:0"></td>
+    <td>
+      <div style="font-family:{FONT_BODY};font-size:13px;color:#ffffff;opacity:.8;letter-spacing:.04em">NESTŮJ, CESTUJ!</div>
+      <div style="font-family:{FONT_HEADING};font-size:26px;line-height:1.1;font-weight:700;color:#ffffff">Akční letenky</div>
+    </td>
+  </tr></table>
 </td></tr>
+<tr><td style="padding:20px 22px 14px;font-family:{FONT_BODY};font-size:15px;color:{MUTED}">{intro}</td></tr>
 {''.join(cards)}
-<tr><td style="padding:16px 20px;font-size:12px;color:#777;line-height:1.5">
+<tr><td style="padding:6px 22px 24px;font-family:{FONT_BODY};font-size:12px;line-height:1.6;color:{MUTED}">
   {escape(warning)}<br><br>
-  Tyhle e-maily posílá robot webu <a href="https://nestuj-cestuj.cz" style="color:#777">nestuj-cestuj.cz</a>,
-  protože ses přihlásil/a k odběru akčních letenek.
-  <a href="*|UNSUB|*" style="color:#777">Odhlásit se</a>
+  Tento e-mail dostáváš, protože ses na webu <a href="https://nestuj-cestuj.cz" style="color:{PRIMARY}">nestuj-cestuj.cz</a>
+  přihlásil/a k odběru akčních letenek.
+  <a href="*|UNSUB|*" style="color:{PRIMARY}">Odhlásit se</a>
 </td></tr>
 </table></td></tr></table></body></html>"""
 

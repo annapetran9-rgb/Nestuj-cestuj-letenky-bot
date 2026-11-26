@@ -289,8 +289,9 @@ def analyze(settings: Settings, notify: bool, hours: int = 24) -> int:
             email_ok = mailer.send_campaign(
                 settings.ecomail_api_key, settings.alert_email_from,
                 settings.ecomail_list_id, settings.ecomail_segment_id,
-                title=f"Akční letenky (robot) {stamp}",
+                title=f"Akční letenky {stamp}",
                 subject=subject, html=html,
+                reply_to=settings.alert_email_reply_to,
             )
 
         # Za odeslané se nabídka považuje, když dorazila aspoň jedním kanálem.

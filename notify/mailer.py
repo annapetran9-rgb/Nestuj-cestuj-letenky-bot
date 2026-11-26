@@ -25,7 +25,7 @@ from config import USER_AGENT
 log = logging.getLogger(__name__)
 
 API_BASE = "https://api2.ecomailapp.cz"
-SENDER_NAME = "Nestůj, cestuj! – akční letenky"
+SENDER_NAME = "Nestůj, cestuj!"
 
 
 def build_campaign(
@@ -35,13 +35,18 @@ def build_campaign(
     sender_email: str,
     list_id: int,
     segment_id: str,
+    reply_to: str = "",
 ) -> dict[str, Any]:
-    """Tělo požadavku na vytvoření kampaně. Čistá funkce, kvůli testům."""
+    """Tělo požadavku na vytvoření kampaně. Čistá funkce, kvůli testům.
+
+    Odesílá se ze subdomény ověřené v Ecomailu (letenky@novinky.…), kde žádná
+    schránka není — odpovědi proto míří na `reply_to` (info@…).
+    """
     return {
         "title": title,
         "from_name": SENDER_NAME,
         "from_email": sender_email,
-        "reply_to": sender_email,
+        "reply_to": reply_to or sender_email,
         "subject": subject,
         "html_text": html,
         "recepient_lists": {
@@ -78,6 +83,7 @@ def send_campaign(
     title: str,
     subject: str,
     html: str,
+    reply_to: str = "",
 ) -> bool:
     """Vytvoří a odešle kampaň na segment. True při úspěchu, jinak zaloguje a False."""
     if not (api_key and sender_email and list_id and segment_id):
@@ -86,7 +92,7 @@ def send_campaign(
         return False
     try:
         payload = build_campaign(title, subject, html, sender_email,
-                                 int(list_id), segment_id)
+                                 int(list_id), segment_id, reply_to)
     except ValueError:
         log.error("ECOMAIL_LIST_ID musí být číslo, je %r", list_id)
         return False

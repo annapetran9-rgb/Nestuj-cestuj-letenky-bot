@@ -41,6 +41,7 @@ class Settings:
     ecomail_list_id: str = ""    # seznam „Nestůj, cestuj! - odběratelé"
     ecomail_segment_id: str = "" # segment LETENKY
     alert_email_from: str = ""   # odesílatel, doména ověřená v Ecomailu
+    alert_email_reply_to: str = ""  # kam chodí odpovědi (schránka, která existuje)
     site_base_url: str = "https://nestuj-cestuj.cz"
 
     # Prahy pro vyhodnocování
@@ -62,6 +63,7 @@ class Settings:
             ecomail_list_id=os.environ.get("ECOMAIL_LIST_ID", "").strip(),
             ecomail_segment_id=os.environ.get("ECOMAIL_SEGMENT_ID", "").strip(),
             alert_email_from=os.environ.get("ALERT_EMAIL_FROM", "").strip(),
+            alert_email_reply_to=os.environ.get("ALERT_EMAIL_REPLY_TO", "").strip(),
             site_base_url=os.environ.get(
                 "SITE_BASE_URL", "https://nestuj-cestuj.cz"
             ).strip().rstrip("/"),

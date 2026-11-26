@@ -53,12 +53,14 @@ def test_html_je_escapovany():
 
 
 def test_kampan_jde_na_segment_letenky():
-    payload = build_campaign("Akční letenky (robot)", "Předmět", "<p>x</p>",
-                             "letenky@nestuj-cestuj.cz", 3, "5c36008811e45")
+    payload = build_campaign("Akční letenky", "Předmět", "<p>x</p>",
+                             "letenky@novinky.nestuj-cestuj.cz", 3, "5c36008811e45",
+                             reply_to="info@nestuj-cestuj.cz")
     assert payload["recepient_lists"] == {
         "segments": [{"id": "5c36008811e45", "list": 3}]
     }
-    assert payload["from_email"] == "letenky@nestuj-cestuj.cz"
+    assert payload["from_email"] == "letenky@novinky.nestuj-cestuj.cz"
+    assert payload["reply_to"] == "info@nestuj-cestuj.cz"
     assert payload["html_text"] == "<p>x</p>"
     # chytré doručování nesmí akční letenku přeskočit
     assert payload["smart_delivery"] == {"sending_policy_id": "unlimited"}
@@ -75,3 +77,15 @@ def test_bez_nastaveni_se_nic_neposle():
     assert send_campaign("key", "a@b.cz", "", "seg", "t", "s", "h") is False
     assert send_campaign("key", "a@b.cz", 3, "", "t", "s", "h") is False
     assert send_campaign("key", "a@b.cz", "neni-cislo", "seg", "t", "s", "h") is False
+
+
+def test_lidem_se_nepise_o_robotovi():
+    """Přání majitelky: v e-mailech ani na Telegramu žádné zmínky o robotovi."""
+    from notify.format import format_telegram
+
+    obs, verdict, flight, page = deal(9900)
+    subject, html, text = format_email([deal(9900), deal(8800, "SIN")])
+    telegram = format_telegram(obs, verdict, flight, page)
+    for content in (subject, html, text, telegram, *verdict.reasons):
+        assert "robot" not in content.lower()
+        assert "jsem" not in content.lower()

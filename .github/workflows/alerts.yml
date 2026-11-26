@@ -45,7 +45,8 @@ jobs:
           ECOMAIL_API_KEY: ${{ secrets.ECOMAIL_API_KEY }}
           ECOMAIL_LIST_ID: ${{ secrets.ECOMAIL_LIST_ID }}
           ECOMAIL_SEGMENT_ID: ${{ secrets.ECOMAIL_SEGMENT_ID }}
-          ALERT_EMAIL_FROM: ${{ secrets.ALERT_EMAIL_FROM }}
+          ALERT_EMAIL_FROM: letenky@novinky.nestuj-cestuj.cz
+          ALERT_EMAIL_REPLY_TO: info@nestuj-cestuj.cz
           SITE_BASE_URL: https://nestuj-cestuj.cz
         run: |
           if [ "${{ github.event_name }}" = "schedule" ] || \

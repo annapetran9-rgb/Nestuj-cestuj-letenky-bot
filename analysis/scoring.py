@@ -116,10 +116,10 @@ def score_fare(
 
         if price_czk <= baseline.p05:
             score += 2.0
-            reasons.append("nejnižší 5 % cen, co jsem na téhle trase viděl")
+            reasons.append("mezi 5 % nejnižších cen na této trase")
         elif price_czk <= baseline.p10:
             score += 1.5
-            reasons.append("nejnižší 10 % cen na téhle trase")
+            reasons.append("mezi 10 % nejnižších cen na této trase")
 
         if drop >= error_fare_drop_threshold:
             score += 2.0
