@@ -1,0 +1,65 @@
+"""E-mailová upozornění — formát a tělo požadavku pro Brevo. Bez sítě."""
+from __future__ import annotations
+
+from datetime import date
+
+from analysis.baseline import compute_baseline
+from analysis.scoring import score_fare
+from collectors.base import FareObservation
+from notify.format import email_subject, format_email
+from notify.mailer import build_payload, send_email
+
+HISTORY = [15500, 16200, 14800, 17000, 15900, 16500, 14900, 15200] * 5
+
+
+def deal(price: float, destination: str = "BKK", origin: str = "PRG"):
+    obs = FareObservation(
+        source="travelpayouts", origin=origin, destination=destination,
+        depart_date=date(2027, 2, 10), return_date=date(2027, 2, 24),
+        price=price, currency="CZK", transfers=1,
+    ).with_czk(price)
+    verdict = score_fare(obs, compute_baseline(HISTORY))
+    return (obs, verdict, "https://www.aviasales.com/search/X?marker=812118",
+            "https://nestuj-cestuj.cz/nabidka?iata=" + destination)
+
+
+def test_predmet_ukazuje_nejlevnejsi_nabidku():
+    subject = email_subject([deal(11000), deal(9900, "SIN"), deal(10500, "KUL")])
+    assert "Singapur" in subject
+    assert "9 900 Kč" in subject
+    assert "2 další" in subject
+
+
+def test_email_obsahuje_odkazy_a_varovani():
+    subject, html, text = format_email([deal(9900)])
+    assert "Bangkok" in subject
+    assert "marker=812118" in html and "/nabidka?" in html
+    assert "ověř" in html and "ověř" in text
+    assert "9 900 Kč" in text
+
+
+def test_v_emailu_nejsou_odkazy_na_ubytovani():
+    """Pravidlo z CLAUDE.md: affiliate na ubytování do e-mailu nepatří."""
+    _, html, text = format_email([deal(9900), deal(9500, "SIN")])
+    for forbidden in ("booking.com", "stay22", "agoda", "hotels.com"):
+        assert forbidden not in html.lower()
+        assert forbidden not in text.lower()
+
+
+def test_html_je_escapovany():
+    obs, verdict, _, page = deal(9900)
+    _, html, _ = format_email([(obs, verdict, 'https://x.cz/?a=1&b="2"', page)])
+    assert '&amp;b=&quot;2&quot;' in html
+
+
+def test_payload_pro_brevo():
+    payload = build_payload("letenky@nestuj-cestuj.cz", "ja@example.com",
+                            "Předmět", "<p>x</p>", "x")
+    assert payload["sender"]["email"] == "letenky@nestuj-cestuj.cz"
+    assert payload["to"] == [{"email": "ja@example.com"}]
+    assert payload["htmlContent"] == "<p>x</p>"
+
+
+def test_bez_nastaveni_se_nic_neposle():
+    assert send_email("", "a@b.cz", "c@d.cz", "s", "h", "t") is False
+    assert send_email("key", "", "c@d.cz", "s", "h", "t") is False

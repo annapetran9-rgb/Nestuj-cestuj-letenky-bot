@@ -86,7 +86,7 @@ def test_akce_se_najde_az_po_nasbirani_historie(store):
     assert "Manila" in message
     assert "10 500 Kč" in message
     assert "marker=654321" in message
-    assert "/nabidka/" in message
+    assert "/nabidka?" in message
     assert "ověř" in message
 
     # Deduplikace: po odeslání se stejná nabídka neposílá znovu

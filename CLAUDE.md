@@ -83,8 +83,10 @@ Tento soubor je závazný. Když se v něm něco neshoduje s kódem, ptej se —
 - [x] 2. Travelpayouts collector, normalizace
 - [ ] 3. GitHub Actions cron, 2–4 týdny sběr dat naprázdno
 - [x] 4a. Scoring a detekce chybových cen (zbývá verifikace přes SerpApi)
-- [x] 5a. Telegram notifier + univerzální stránka `/nabidka/` (zbývá Stay22 kód)
-- [ ] 6. Grafové skládání tras (open-jaw, víceúsekové cesty)
+- [x] 5a. Telegram notifier + univerzální stránka `/nabidka` (žije v repu webu: `nabidka.html` + `js/nabidka.js`)
+- [x] 5b. E-mailová upozornění přes Brevo (`notify/mailer.py`), zatím jen majitelce
+- [ ] 6. Grafové skládání tras (open-jaw, víceúsekové cesty) — sběr úseků běží od 26. 11. 2026
+  (jednosměrky tam/zpět + `CONNECTION_HUBS`), samotné skládání zatím chybí
 - [ ] 7. Cloudflare Worker, formulář, double opt-in, denní digest
 
 Když dokončíš milník, zaškrtni ho tady.
@@ -93,8 +95,9 @@ Když dokončíš milník, zaškrtni ho tady.
 
 - `notify/links.py` — formát affiliate odkazu je potřeba ověřit v Travelpayouts
   dashboardu, výchozí šablona je odhad.
-- `web/nabidka.html` — místo pro Stay22 embed je označené `TODO`, kód se vkládá
-  z vlastního Stay22 účtu.
+- Stránka `/nabidka` je v repu webu (Nestůj, cestuj web), ne tady. Ubytování řeší
+  odkazy na Booking/Airbnb/Hostelworld, které Stay22 (letmeallez) po souhlasu s cookies
+  převede na provizní. Odkaz na letenku si stránka skládá sama — z URL ho nikdy nebere.
 - `worker/` — stub pro 7. milník, Brevo endpoint ověřit v dokumentaci.
 - `analysis/distance.py` — souřadnice jen pro vybraná letiště, rozšiřuj podle potřeby.
 - `tests/fixtures/` — obě fixtures jsou ručně sestavené, ne reálné odpovědi API.

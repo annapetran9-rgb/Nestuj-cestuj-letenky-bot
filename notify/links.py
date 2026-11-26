@@ -3,12 +3,12 @@
 Zásadní pravidlo projektu (viz CLAUDE.md): **affiliate odkazy na ubytování
 nepatří do e-mailu.** Booking má session cookie, takže klik z e-mailu je
 u ubytování téměř vždy promarněný — člověk řeší hotel za dva dny, ne v tu
-minutu. E-mail proto vede na vlastní `/nabidka/`, kde je Stay22 mapa a kde
+minutu. E-mail proto vede na vlastní `/nabidka`, kde je Stay22 mapa a kde
 cookie funguje ve chvíli, kdy ubytování skutečně řeší.
 
 Z toho plyne, co se tady staví:
 * odkaz na letenku → affiliate (Travelpayouts), provize hned,
-* odkaz na vlastní web → `/nabidka/` s parametry, dokud nemá destinace stránku.
+* odkaz na vlastní web → `/nabidka` s parametry, dokud nemá destinace stránku.
 """
 from __future__ import annotations
 
@@ -59,9 +59,9 @@ def offer_page_link(
     destination_page_url: str | None = None,
     campaign: str = "telegram",
 ) -> str:
-    """Odkaz na vlastní web — stránka destinace, nebo univerzální `/nabidka/`.
+    """Odkaz na vlastní web — stránka destinace, nebo univerzální `/nabidka`.
 
-    Dokud destinace nemá vlastní stránku, posílá se na `/nabidka/` s parametry.
+    Dokud destinace nemá vlastní stránku, posílá se na `/nabidka` s parametry.
     Jedna stránka obslouží celý svět, takže monetizace funguje od první nabídky
     a nemusí se čekat na vybudování sekce Destinace.
     """
@@ -93,4 +93,4 @@ def offer_page_link(
         **utm,
     }
     clean = {k: v for k, v in params.items() if v != ""}
-    return f"{site_base_url}/nabidka/?{urlencode(clean)}"
+    return f"{site_base_url}/nabidka?{urlencode(clean)}"

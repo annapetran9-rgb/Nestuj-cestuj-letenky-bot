@@ -18,14 +18,17 @@ import sys
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 
-from analysis.airports import DEFAULT_ORIGINS, LONG_HAUL_ORIGINS, LONG_HAUL_TARGETS
+from analysis.airports import (
+    CONNECTION_HUBS, DEFAULT_ORIGINS, LONG_HAUL_ORIGINS, LONG_HAUL_TARGETS,
+    ORIGIN_ACCESS_COST_CZK,
+)
 from analysis.baseline import compute_baseline
-from analysis.scoring import score_fare
+from analysis.scoring import Verdict, score_fare
 from collectors import fx, ryanair, travelpayouts
 from collectors.base import FareObservation, dedupe
 from config import Settings, load_dotenv
-from notify import telegram
-from notify.format import format_plain, format_telegram
+from notify import mailer, telegram
+from notify.format import format_email, format_plain, format_telegram
 from notify.links import flight_link, offer_page_link
 from storage.base import Store, open_store
 
@@ -65,6 +68,16 @@ def month_windows(date_from: date, date_to: date) -> list[tuple[date, date]]:
         windows.append((start, end))
         start = next_month
     return windows
+
+
+def departs_near_home(observation: FareObservation) -> bool:
+    """Odlétá se z letiště v dosahu ČR? Jen takové nabídky se posílají.
+
+    Jednosměrky z přestupních uzlů (Singapur → Manila) a lety zpět
+    (Bangkok → Praha) se sbírají jako stavební kameny kombinovaných letů,
+    samy o sobě ale pro čtenáře z ČR nabídkou nejsou.
+    """
+    return observation.origin in ORIGIN_ACCESS_COST_CZK
 
 
 def long_haul_origin_now(now: datetime | None = None) -> str:
@@ -126,17 +139,39 @@ def collect(
             )
 
         # Travelpayouts cíleně: dálkové trasy, které plošný dotaz nikdy nevrátí.
+        # Tři dotazy na cíl: zpáteční letenka, jednosměrka tam a jednosměrka
+        # zpět. Jednosměrky jsou stavební kameny kombinovaných letů (6. milník):
+        # tam do Singapuru, zpátky třeba z Manily.
         if settings.travelpayouts_token and origin in long_haul_origins:
             for destination in LONG_HAUL_TARGETS:
-                collected.extend(
-                    travelpayouts.fetch_prices_for_dates(
-                        token=settings.travelpayouts_token,
-                        origin=origin,
-                        destination=destination,
-                        limit=LONG_HAUL_RESULTS_PER_ROUTE,
-                        marker=settings.travelpayouts_marker,
+                for leg_from, leg_to, one_way in (
+                    (origin, destination, False),
+                    (origin, destination, True),
+                    (destination, origin, True),
+                ):
+                    collected.extend(
+                        travelpayouts.fetch_prices_for_dates(
+                            token=settings.travelpayouts_token,
+                            origin=leg_from,
+                            destination=leg_to,
+                            one_way=one_way,
+                            limit=LONG_HAUL_RESULTS_PER_ROUTE,
+                            marker=settings.travelpayouts_marker,
+                        )
                     )
+
+    # Přestupní uzly: nejlevnější jednosměrky dál po regionu (Singapur → Manila).
+    # Jen stavební kameny pro kombinace, samostatně se z nich alert neposílá.
+    if settings.travelpayouts_token and long_haul_origins:
+        for hub in CONNECTION_HUBS:
+            collected.extend(
+                travelpayouts.fetch_latest_prices(
+                    token=settings.travelpayouts_token,
+                    origin=hub,
+                    one_way=True,
+                    marker=settings.travelpayouts_marker,
                 )
+            )
 
     collected = _add_czk(dedupe(collected))
     log.info("celkem %d unikátních pozorování", len(collected))
@@ -174,8 +209,12 @@ def analyze(settings: Settings, notify: bool, hours: int = 24) -> int:
         # setřídění od nejnižší ceny, takže první výskyt je ten správný —
         # dvě skoro stejné nabídky na stejný termín jsou pro čtenáře šum.
         seen_trips: set[tuple[str, str, str, str]] = set()
+        # Nalezené nabídky: (pozorování, verdikt, letenka, web, fingerprint, telegram_ok)
+        found: list[tuple[FareObservation, Verdict, str, str, str, bool]] = []
 
         for obs in sorted(candidates, key=lambda o: o.price_czk or 1e9):
+            if not departs_near_home(obs):
+                continue  # úsek z přestupního uzlu nebo let zpět, ne nabídka z ČR
             if obs.price_czk is None:
                 continue
             if (obs.depart_date - date.today()).days < MIN_DAYS_AHEAD:
@@ -228,24 +267,46 @@ def analyze(settings: Settings, notify: bool, hours: int = 24) -> int:
                 settings.site_base_url,
                 store.destination_page_url(obs.destination),
             )
-            message = format_telegram(
-                obs, verdict,
-                flight_link(obs, settings.travelpayouts_marker),
-                page_url,
+            flight_url = flight_link(obs, settings.travelpayouts_marker)
+
+            # Telegram hned, nabídka po nabídce — u chybových cen rozhoduje
+            # rychlost. E-mail až na konci jako jeden souhrn za celý běh.
+            telegram_ok = False
+            if settings.telegram_bot_token and settings.telegram_chat_id:
+                telegram_ok = telegram.send_message(
+                    settings.telegram_bot_token, settings.telegram_chat_id,
+                    format_telegram(obs, verdict, flight_url, page_url),
+                )
+            found.append((obs, verdict, flight_url, page_url, fingerprint, telegram_ok))
+
+        email_ok = False
+        if notify and found and settings.brevo_api_key and settings.alert_email_to:
+            subject, html, text = format_email(
+                [(obs, verdict, flight_url, page_url)
+                 for obs, verdict, flight_url, page_url, _, _ in found]
             )
-            if telegram.send_message(
-                settings.telegram_bot_token, settings.telegram_chat_id, message
-            ):
+            email_ok = mailer.send_email(
+                settings.brevo_api_key, settings.alert_email_from,
+                settings.alert_email_to, subject, html, text,
+            )
+
+        # Za odeslané se nabídka považuje, když dorazila aspoň jedním kanálem.
+        # Když nedorazila nikam, zkusí se to při příštím běhu znovu.
+        for obs, verdict, _, _, fingerprint, telegram_ok in found:
+            channels = [name for name, ok in
+                        (("telegram", telegram_ok), ("email", email_ok)) if ok]
+            if channels:
                 store.mark_alerted(
-                    fingerprint, obs.origin, obs.destination,
-                    obs.price_czk, verdict.score, verdict.is_error_fare, "telegram",
+                    fingerprint, obs.origin, obs.destination, obs.price_czk,
+                    verdict.score, verdict.is_error_fare, "+".join(channels),
                 )
                 sent += 1
 
         if not notify:
             print("\n[dry-run] nic se neposlalo, spusť s --notify")
         else:
-            log.info("odesláno %d alertů", sent)
+            log.info("odesláno %d alertů (e-mail: %s)", sent,
+                     "ano" if email_ok else "ne")
         return sent
     finally:
         store.close()

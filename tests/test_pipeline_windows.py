@@ -59,3 +59,25 @@ def test_vsechna_odletova_letiste_maji_cenu_dopravy():
 
     for iata in DEFAULT_ORIGINS:
         assert iata in ORIGIN_ACCESS_COST_CZK and iata in AIRPORTS, iata
+
+
+def test_useky_z_prestupnich_uzlu_se_neposilaji_jako_nabidky():
+    from collectors.base import FareObservation
+    from pipeline import departs_near_home
+
+    def leg(origin: str, destination: str) -> FareObservation:
+        return FareObservation(source="travelpayouts", origin=origin,
+                               destination=destination, depart_date=date(2027, 3, 1),
+                               price=1500, currency="CZK")
+
+    assert departs_near_home(leg("PRG", "SIN")) is True
+    assert departs_near_home(leg("VIE", "BKK")) is True
+    assert departs_near_home(leg("SIN", "MNL")) is False   # úsek z uzlu
+    assert departs_near_home(leg("BKK", "PRG")) is False   # let zpět
+
+
+def test_prestupni_uzly_maji_souradnice():
+    from analysis.airports import AIRPORTS, CONNECTION_HUBS
+
+    for iata in CONNECTION_HUBS:
+        assert iata in AIRPORTS, iata

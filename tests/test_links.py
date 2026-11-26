@@ -36,7 +36,7 @@ def test_ryanair_vede_na_ryanair():
 
 def test_univerzalni_stranka_kdyz_destinace_nema_vlastni():
     url = offer_page_link(fare(), SITE, destination_page_url=None)
-    assert url.startswith(f"{SITE}/nabidka/?")
+    assert url.startswith(f"{SITE}/nabidka?")
     assert "iata=MNL" in url
     assert "cena=11980" in url
     assert "utm_source=telegram" in url

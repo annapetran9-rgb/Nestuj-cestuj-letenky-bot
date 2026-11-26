@@ -104,6 +104,17 @@ LONG_HAUL_TARGETS: tuple[str, ...] = (
 )
 
 
+#: Přestupní uzly pro kombinované lety (6. milník). Z každého se sbírají
+#: nejlevnější jednosměrky dál po regionu — třeba Singapur → Manila — aby šlo
+#: později poskládat „ČR → Singapur, za pár dní Singapur → Filipíny, zpět
+#: z Manily". Z těchto letišť se nikdy neposílá samostatný alert (člověk
+#: z ČR tam nebydlí), slouží jen jako stavební kameny.
+CONNECTION_HUBS: tuple[str, ...] = (
+    "BKK", "SIN", "KUL", "HKG", "DXB", "DOH", "IST",
+    "NBO", "JNB", "JFK", "MIA", "LAX", "MEX", "BOG", "GRU", "SYD",
+)
+
+
 def _a(iata, name, country, region, lat, lon) -> tuple[str, Airport]:
     return iata, Airport(iata, name, country, region, lat, lon)
 

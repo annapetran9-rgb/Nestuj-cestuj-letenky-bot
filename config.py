@@ -39,6 +39,8 @@ class Settings:
     telegram_chat_id: str = ""
     brevo_api_key: str = ""
     brevo_list_id: str = ""
+    alert_email_from: str = ""   # odesílatel, musí být ověřený v Brevu
+    alert_email_to: str = ""     # kam chodí upozornění (zatím jen tobě)
     site_base_url: str = "https://nestuj-cestuj.cz"
 
     # Prahy pro vyhodnocování
@@ -58,6 +60,8 @@ class Settings:
             telegram_chat_id=os.environ.get("TELEGRAM_CHAT_ID", "").strip(),
             brevo_api_key=os.environ.get("BREVO_API_KEY", "").strip(),
             brevo_list_id=os.environ.get("BREVO_LIST_ID", "").strip(),
+            alert_email_from=os.environ.get("ALERT_EMAIL_FROM", "").strip(),
+            alert_email_to=os.environ.get("ALERT_EMAIL_TO", "").strip(),
             site_base_url=os.environ.get(
                 "SITE_BASE_URL", "https://nestuj-cestuj.cz"
             ).strip().rstrip("/"),
