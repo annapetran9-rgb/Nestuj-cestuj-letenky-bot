@@ -28,6 +28,19 @@ def _money(amount: float | None) -> str:
     return f"{amount:,.0f}".replace(",", " ") + " Kč"
 
 
+def _nights_word(n: int) -> str:
+    if n == 1:
+        return "noc"
+    if 2 <= n <= 4:
+        return "noci"
+    return "nocí"
+
+
+def trip_type(observation: FareObservation) -> str:
+    """„Zpáteční letenka" / „Jednosměrná letenka" — u každé nabídky musí být jasné."""
+    return "Zpáteční letenka" if observation.return_date else "Jednosměrná letenka"
+
+
 def format_telegram(
     observation: FareObservation,
     verdict: Verdict,
@@ -45,18 +58,17 @@ def format_telegram(
         title = f"✈️ {headline}{country}"
 
     lines = [f"<b>{title}</b>", ""]
+    lines.append(f"{'↔️' if observation.return_date else '➡️'} <b>{trip_type(observation)}</b>")
     lines.append(f"{_place(observation.origin)} → {_place(observation.destination)}")
 
     if observation.return_date:
         lines.append(
             f"📅 {observation.depart_date.strftime('%-d. %-m.')} – "
             f"{observation.return_date.strftime('%-d. %-m. %Y')}"
-            f" ({observation.nights} nocí)"
+            f" ({observation.nights} {_nights_word(observation.nights or 0)})"
         )
     else:
-        lines.append(
-            f"📅 {observation.depart_date.strftime('%-d. %-m. %Y')} (jednosměrný)"
-        )
+        lines.append(f"📅 {observation.depart_date.strftime('%-d. %-m. %Y')}")
 
     lines.append(f"💰 <b>{_money(observation.price_czk)}</b>")
 
@@ -67,7 +79,7 @@ def format_telegram(
         )
 
     if observation.transfers:
-        lines.append(f"🔁 {observation.transfers}× přestup")
+        lines.append(f"🛬 {observation.transfers}× přestup")
 
     if verdict.reasons:
         lines.append("")
@@ -133,9 +145,9 @@ def _dates(observation: FareObservation) -> str:
         return (
             f"{observation.depart_date.strftime('%-d. %-m.')} – "
             f"{observation.return_date.strftime('%-d. %-m. %Y')}"
-            f" ({observation.nights} nocí)"
+            f" ({observation.nights} {_nights_word(observation.nights or 0)})"
         )
-    return f"{observation.depart_date.strftime('%-d. %-m. %Y')} (jednosměrná)"
+    return observation.depart_date.strftime('%-d. %-m. %Y')
 
 
 def _headline(observation: FareObservation) -> str:
@@ -146,15 +158,28 @@ def _headline(observation: FareObservation) -> str:
 
 
 def email_subject(deals: list[EmailDeal]) -> str:
-    """Předmět: nejlevnější nabídka napřed, ať je vidět i v náhledu schránky."""
-    cheapest = min(deals, key=lambda d: d[0].price_czk or 1e12)
-    obs = cheapest[0]
+    """Předmět: vždy emoji na začátku a krátký poutavý text.
+
+    Nejzajímavější nabídka napřed (chyba v ceně, jinak nejlevnější),
+    ať je vidět i v náhledu schránky na mobilu.
+    """
+    errors = [d for d in deals if d[1].is_error_fare]
+    pool = errors or deals
+    obs = min(pool, key=lambda d: d[0].price_czk or 1e12)[0]
     place = _headline(obs).split(",")[0]
-    error = any(d[1].is_error_fare for d in deals)
-    prefix = "⚠️ Možná chyba v ceně" if error else "✈️ Akční letenky"
-    if len(deals) == 1:
-        return f"{prefix}: {place} za {_money(obs.price_czk)}"
-    return f"{prefix}: {place} za {_money(obs.price_czk)} a {len(deals) - 1} další"
+    kind = "zpáteční" if obs.return_date else "jednosměrně"
+    if errors:
+        subject = f"😱 Chyba v ceně? {place} za {_money(obs.price_czk)} {kind}"
+    else:
+        subject = f"😍 {place} za {_money(obs.price_czk)} {kind}"
+    others = len(deals) - 1
+    if others == 1:
+        subject += " + 1 další akce"
+    elif 2 <= others <= 4:
+        subject += f" + {others} další akce"
+    elif others >= 5:
+        subject += f" + {others} dalších akcí"
+    return subject
 
 
 def format_email(deals: list[EmailDeal]) -> tuple[str, str, str]:
@@ -198,6 +223,7 @@ def format_email(deals: list[EmailDeal]) -> tuple[str, str, str]:
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;box-shadow:0 8px 30px rgba(48,70,48,0.06)">
 <tr><td style="padding:22px 22px 20px">
   {badge}
+  <div style="font-family:{FONT_BODY};font-size:13px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:{ACCENT};margin:0 0 2px">{trip_type(obs)}</div>
   <div style="font-family:{FONT_HEADING};font-size:24px;line-height:1.15;font-weight:700;color:{PRIMARY};margin:0 0 6px">{escape(_headline(obs))}</div>
   <div style="font-family:{FONT_BODY};font-size:15px;line-height:1.55;color:{TEXT}">{'<br>'.join(details)}</div>
   <div style="font-family:{FONT_HEADING};font-size:32px;line-height:1.1;font-weight:700;color:{PRIMARY};margin:14px 0 0">{_money(obs.price_czk)}</div>
@@ -216,7 +242,7 @@ def format_email(deals: list[EmailDeal]) -> tuple[str, str, str]:
 </td></tr>""")
 
         texts.append("\n".join([
-            f"{'[MOŽNÁ CHYBA V CENĚ] ' if verdict.is_error_fare else ''}{_headline(obs)}",
+            f"{'[MOŽNÁ CHYBA V CENĚ] ' if verdict.is_error_fare else ''}{_headline(obs)} – {trip_type(obs)}",
             f"{_place(obs.origin)} → {_place(obs.destination)}",
             _dates(obs),
             f"Cena: {_money(obs.price_czk)}"

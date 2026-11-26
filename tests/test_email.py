@@ -27,7 +27,9 @@ def test_predmet_ukazuje_nejlevnejsi_nabidku():
     subject = email_subject([deal(11000), deal(9900, "SIN"), deal(10500, "KUL")])
     assert "Singapur" in subject
     assert "9 900 Kč" in subject
-    assert "2 další" in subject
+    assert "+ 2 další akce" in subject
+    assert subject.startswith("😍")
+    assert "zpáteční" in subject
 
 
 def test_email_obsahuje_odkazy_a_varovani():
@@ -89,3 +91,27 @@ def test_lidem_se_nepise_o_robotovi():
     for content in (subject, html, text, telegram, *verdict.reasons):
         assert "robot" not in content.lower()
         assert "jsem" not in content.lower()
+
+
+def test_predmet_vzdy_zacina_emoji():
+    import unicodedata
+    for deals in ([deal(9900)], [deal(9900), deal(8800, "SIN")], [deal(4500)]):
+        subject = email_subject(deals)
+        assert unicodedata.category(subject[0]) == "So", subject
+
+
+def test_u_kazde_nabidky_je_typ_letenky():
+    from notify.format import format_telegram
+
+    obs, verdict, flight, page = deal(9900)
+    one_way = FareObservation(
+        source="ryanair", origin="PRG", destination="BGY",
+        depart_date=date(2027, 2, 10), price=17, currency="EUR",
+    ).with_czk(420)
+    ow = (one_way, score_fare(one_way, None), flight, page)
+    _, html, text = format_email([(obs, verdict, flight, page), ow])
+    assert "Zpáteční letenka" in html and "Jednosměrná letenka" in html
+    assert "Zpáteční letenka" in text and "Jednosměrná letenka" in text
+    assert "Zpáteční letenka" in format_telegram(obs, verdict, flight, page)
+    assert "Jednosměrná letenka" in format_telegram(*ow)
+    assert "jednosměrně" in email_subject([ow])
