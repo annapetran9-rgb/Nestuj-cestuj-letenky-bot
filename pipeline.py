@@ -292,6 +292,18 @@ def analyze(settings: Settings, notify: bool, hours: int = 24,
             and (d[1].is_error_fare or not errors_only)
         ]
         log.info("akcí celkem %d, k odeslání vybráno %d", len(deals), len(chosen))
+        if notify:
+            # Bez klíče se kanál tiše přeskočí (nabídky dorazí aspoň jinudy) —
+            # proto to musí být ve výpisu běhu na GitHubu dobře vidět.
+            for name, value in (("TELEGRAM_BOT_TOKEN", settings.telegram_bot_token),
+                                ("ECOMAIL_API_KEY", settings.ecomail_api_key),
+                                ("UNSPLASH_ACCESS_KEY", settings.unsplash_access_key)):
+                if not value:
+                    log.warning("CHYBÍ %s — %s se nepošle/nenačte. Zkontroluj secrets "
+                                "v repozitáři robota (Settings → Secrets → Actions).",
+                                name, {"TELEGRAM_BOT_TOKEN": "Telegram",
+                                       "ECOMAIL_API_KEY": "e-mail",
+                                       "UNSPLASH_ACCESS_KEY": "fotky"}[name])
 
         # Nalezené nabídky: (pozorování, verdikt, letenka, web, fingerprint, telegram_ok)
         found: list[tuple[FareObservation, Verdict, str, str, str, bool]] = []
