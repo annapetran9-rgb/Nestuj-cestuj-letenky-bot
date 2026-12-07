@@ -161,9 +161,8 @@ TEXT = "#1D261D"
 MUTED = "#4B5A4B"
 FONT_HEADING = "'Baloo 2','Trebuchet MS',Arial,sans-serif"
 FONT_BODY = "'Outfit','Helvetica Neue',Helvetica,Arial,sans-serif"
-#: Logo z hlavičky webu. WebP zobrazí Apple Mail, Gmail i mobily; až bude na webu
-#: nasazené images/logo-nestuj-cestuj-email.png, přepni sem PNG (kvůli Outlooku).
-LOGO_URL = "https://nestuj-cestuj.cz/images/logo-nestuj-cestuj.webp"
+#: Logo z hlavičky webu v PNG (160 px) — zobrazí ho i Outlook, WebP neumí.
+LOGO_URL = "https://nestuj-cestuj.cz/images/logo-nestuj-cestuj-email.png"
 
 #: Jedna nabídka v e-mailu: pozorování, verdikt, odkaz na letenku, odkaz na web.
 EmailDeal = tuple[FareObservation, Verdict, str, str]
