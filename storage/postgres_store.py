@@ -12,7 +12,8 @@ from typing import Sequence
 
 from collectors.base import FareObservation
 from config import ROOT
-from storage.base import REPEAT_INTERVAL_HOURS, skip_repeats
+from analysis.selection import SentAlert
+from storage.base import REPEAT_INTERVAL_HOURS, RETENTION_DAYS, skip_repeats
 
 log = logging.getLogger(__name__)
 
@@ -74,7 +75,8 @@ class PostgresStore:
                 o.depart_date.isoformat(),
                 o.return_date.isoformat() if o.return_date else None,
                 o.depart_month, o.price, o.currency, o.price_czk,
-                o.airline, o.flight_number, o.transfers, o.deep_link,
+                o.airline, o.flight_number, o.transfers,
+                None,  # deep_link se neukládá — odkazy skládá notify/links.py, šetří půlku místa
                 o.fingerprint(), o.observed_at.isoformat(),
             )
             for o in fresh
@@ -109,6 +111,31 @@ class PostgresStore:
             )
             return [r[0] for r in cur.fetchall()]
 
+    def route_prices_bulk(
+        self, origins: Sequence[str], days_back: int = 90,
+        exclude_recent_hours: int = 0,
+    ) -> dict[tuple[str, str, str, bool], list[float]]:
+        now = datetime.now(timezone.utc)
+        since = (now - timedelta(days=days_back)).isoformat()
+        until = (now - timedelta(hours=exclude_recent_hours)).isoformat()
+        result: dict[tuple[str, str, str, bool], list[float]] = {}
+        if not origins:
+            return result
+        marks = ",".join(['%s'] * len(origins))
+        with self.conn.cursor() as cur:
+            cur.execute(
+                f"""SELECT origin, destination, depart_month, return_date IS NULL, price_czk
+                    FROM fare_observations
+                    WHERE origin IN ({marks})
+                      AND observed_at >= %s AND observed_at < %s
+                      AND price_czk IS NOT NULL""",
+                (*origins, since, until),
+            )
+            rows = cur.fetchall()
+        for origin, destination, month, one_way, price in rows:
+            result.setdefault((origin, destination, month, bool(one_way)), []).append(float(price))
+        return result
+
     def recent_observations(self, hours: int = 24) -> list[FareObservation]:
         since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
         with self.conn.cursor() as cur:
@@ -140,6 +167,12 @@ class PostgresStore:
             observed_at=datetime.fromisoformat(row[12]),
         )
 
+    def prune(self, days: int = RETENTION_DAYS) -> int:
+        before = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        with self.conn.cursor() as cur:
+            cur.execute("DELETE FROM fare_observations WHERE observed_at < %s", (before,))
+            return cur.rowcount
+
     def observation_count(self) -> int:
         with self.conn.cursor() as cur:
             cur.execute("SELECT COUNT(*) FROM fare_observations")
@@ -161,6 +194,23 @@ class PostgresStore:
                 "SELECT 1 FROM alerts_sent WHERE fingerprint = %s", (fingerprint,)
             )
             return cur.fetchone() is not None
+
+    def recent_alerts(self, days: int = 7) -> list[SentAlert]:
+        since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "SELECT destination, price_czk, sent_at FROM alerts_sent WHERE sent_at >= %s",
+                (since,),
+            )
+            rows = cur.fetchall()
+        return [self._to_sent_alert(*row) for row in rows]
+
+    @staticmethod
+    def _to_sent_alert(destination: str, price: float | None, sent_at: str) -> SentAlert:
+        moment = datetime.fromisoformat(sent_at)
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=timezone.utc)
+        return SentAlert(destination, float(price) if price is not None else None, moment)
 
     def mark_alerted(
         self, fingerprint: str, origin: str, destination: str,

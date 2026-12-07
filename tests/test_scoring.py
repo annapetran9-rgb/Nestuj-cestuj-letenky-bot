@@ -161,3 +161,11 @@ def test_cisla_s_desetinnou_carkou():
     verdict = score_fare(fare(4000, round_trip=False), None)
     km = [r for r in verdict.reasons if "kilometr" in r]
     assert km and "," in km[0] and "." not in km[0]
+
+
+def test_evropska_akce_neni_chyba_v_cene():
+    """Statisticky extrémní, ale absolutně běžná cena není chyba aerolinky."""
+    historie = [2600, 2800, 2500, 3000, 2700] * 8
+    verdict = score_fare(fare(874, origin="KRK", destination="CDG"), compute_baseline(historie))
+    assert verdict.is_deal is True
+    assert verdict.is_error_fare is False

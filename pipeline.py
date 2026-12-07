@@ -24,13 +24,14 @@ from analysis.airports import (
 )
 from analysis.baseline import compute_baseline
 from analysis.scoring import Verdict, score_fare
+from analysis.selection import select_deals
 from collectors import fx, ryanair, travelpayouts
 from collectors.base import FareObservation, dedupe
 from config import Settings, load_dotenv
 from notify import mailer, telegram
 from notify.format import format_email, format_plain, format_telegram
 from notify.links import aviasales_link, offer_page_link
-from storage.base import Store, open_store
+from storage.base import RETENTION_DAYS, Store, open_store
 
 log = logging.getLogger("pipeline")
 
@@ -39,7 +40,7 @@ SEARCH_WINDOW_DAYS = 180
 #: Nejbližší odlet, který má smysl posílat (pod tím se to nedá zorganizovat).
 MIN_DAYS_AHEAD = 7
 #: Kolik nejlevnějších termínů si brát z jednoho cíleného dotazu na dálkovou trasu.
-LONG_HAUL_RESULTS_PER_ROUTE = 30
+LONG_HAUL_RESULTS_PER_ROUTE = 20
 
 
 def _add_czk(observations: list[FareObservation]) -> list[FareObservation]:
@@ -188,6 +189,9 @@ def collect(
     store = open_store(settings.database_url, settings.sqlite_path)
     try:
         inserted = store.add_observations(collected)
+        pruned = store.prune()
+        if pruned:
+            log.info("smazáno %d pozorování starších než %d dní", pruned, RETENTION_DAYS)
         log.info("uloženo %d pozorování (celkem v DB: %d)",
                  inserted, store.observation_count())
         return inserted
@@ -195,7 +199,8 @@ def collect(
         store.close()
 
 
-def analyze(settings: Settings, notify: bool, hours: int = 24) -> int:
+def analyze(settings: Settings, notify: bool, hours: int = 24,
+            errors_only: bool = False) -> int:
     """Vyhodnotí nedávná pozorování a případně pošle alerty."""
     store: Store = open_store(settings.database_url, settings.sqlite_path)
     sent = 0
@@ -204,13 +209,17 @@ def analyze(settings: Settings, notify: bool, hours: int = 24) -> int:
         log.info("vyhodnocuji %d pozorování z posledních %d h",
                  len(candidates), hours)
 
-        baselines: dict[tuple[str, str, str], object] = {}
-        # Na jednu trasu a termín posíláme jen nejlepší cenu. Kandidáti jsou
-        # setřídění od nejnižší ceny, takže první výskyt je ten správný —
-        # dvě skoro stejné nabídky na stejný termín jsou pro čtenáře šum.
+        # Celá historie jedním dotazem. Vynecháme stejné okno, z jakého bereme
+        # kandidáty — jinak by si hodnocená nabídka snižovala vlastní laťku.
+        history = store.route_prices_bulk(
+            tuple(ORIGIN_ACCESS_COST_CZK), exclude_recent_hours=hours,
+        )
+        log.info("historie: %d tras × měsíců", len(history))
+        baselines: dict[tuple[str, str, str, bool], object] = {}
+        # Na jednu trasu a termín jen nejlepší cena (kandidáti jsou seřazení
+        # od nejnižší ceny, první výskyt vyhrává).
         seen_trips: set[tuple[str, str, str, str]] = set()
-        # Nalezené nabídky: (pozorování, verdikt, letenka, web, fingerprint, telegram_ok)
-        found: list[tuple[FareObservation, Verdict, str, str, str, bool]] = []
+        deals: list[tuple[FareObservation, Verdict]] = []
 
         for obs in sorted(candidates, key=lambda o: o.price_czk or 1e9):
             if not departs_near_home(obs):
@@ -228,16 +237,10 @@ def analyze(settings: Settings, notify: bool, hours: int = 24) -> int:
             if trip in seen_trips:
                 continue
 
-            key = (obs.origin, obs.destination, obs.depart_month)
+            # Zpáteční a jednosměrné letenky mají každá svou historii.
+            key = (obs.origin, obs.destination, obs.depart_month, not obs.is_round_trip)
             if key not in baselines:
-                # Vynecháme stejné okno, z jakého bereme kandidáty — jinak
-                # by si hodnocená nabídka snižovala vlastní laťku.
-                baselines[key] = compute_baseline(
-                    store.route_prices(
-                        obs.origin, obs.destination, obs.depart_month,
-                        exclude_recent_hours=hours,
-                    )
-                )
+                baselines[key] = compute_baseline(history.get(key, []))
 
             verdict = score_fare(
                 obs,
@@ -248,38 +251,40 @@ def analyze(settings: Settings, notify: bool, hours: int = 24) -> int:
             )
             if not verdict.is_deal:
                 continue
-
             seen_trips.add(trip)
-            fingerprint = obs.fingerprint()
-            if store.was_alerted(fingerprint):
-                continue
+            deals.append((obs, verdict))
 
+        # Z desítek akcí vybrat ty, které stojí za to poslat (analysis/selection.py)
+        sent_before = store.recent_alerts(days=7)
+        chosen = [
+            d for d in select_deals(deals, sent_before,
+                                    max_per_day=settings.max_alerts_per_day)
+            if not store.was_alerted(d[0].fingerprint())  # přesně tahle už odešla
+            # hodinová kontrola přes den hlídá jen chyby v ceně; běžné akce
+            # chodí jednou denně v ranním souhrnu
+            and (d[1].is_error_fare or not errors_only)
+        ]
+        log.info("akcí celkem %d, k odeslání vybráno %d", len(deals), len(chosen))
+
+        # Nalezené nabídky: (pozorování, verdikt, letenka, web, fingerprint, telegram_ok)
+        found: list[tuple[FareObservation, Verdict, str, str, str, bool]] = []
+        for obs, verdict in chosen:
             print(format_plain(obs, verdict))
-
-            if verdict.needs_verification:
-                print("        ↳ před odesláním ověř cenu (4. milník: SerpApi)")
-
             if not notify:
                 continue
-
             page_url = offer_page_link(
-                obs,
-                settings.site_base_url,
-                store.destination_page_url(obs.destination),
+                obs, settings.site_base_url, store.destination_page_url(obs.destination),
             )
             # Odkaz na srovnání cen (Aviasales s markerem = provize). Nákup u dopravce
             # doplní formátovače zprávy přes notify.links.airline_link.
             flight_url = aviasales_link(obs, settings.travelpayouts_marker)
-
-            # Telegram hned, nabídka po nabídce — u chybových cen rozhoduje
-            # rychlost. E-mail až na konci jako jeden souhrn za celý běh.
             telegram_ok = False
             if settings.telegram_bot_token and settings.telegram_chat_id:
                 telegram_ok = telegram.send_message(
                     settings.telegram_bot_token, settings.telegram_chat_id,
                     format_telegram(obs, verdict, flight_url, page_url),
                 )
-            found.append((obs, verdict, flight_url, page_url, fingerprint, telegram_ok))
+            found.append((obs, verdict, flight_url, page_url, obs.fingerprint(), telegram_ok))
 
         email_ok = False
         if notify and found and settings.ecomail_api_key:
@@ -374,6 +379,8 @@ def main(argv: list[str] | None = None) -> int:
     p_analyze.add_argument("--notify", action="store_true",
                            help="skutečně poslat do Telegramu")
     p_analyze.add_argument("--hours", type=int, default=24)
+    p_analyze.add_argument("--errors-only", action="store_true",
+                           help="poslat jen chyby v ceně (hodinová kontrola přes den)")
     p_analyze.add_argument("--dry-run", action="store_true",
                            help="výchozí chování, uvedeno pro přehlednost")
 
@@ -391,7 +398,8 @@ def main(argv: list[str] | None = None) -> int:
         origins = [o.strip().upper() for o in args.origins.split(",") if o.strip()]
         collect(settings, origins, dry_run=args.dry_run, long_haul=args.long_haul)
     elif args.command == "analyze":
-        analyze(settings, notify=args.notify, hours=args.hours)
+        analyze(settings, notify=args.notify, hours=args.hours,
+                errors_only=args.errors_only)
     elif args.command == "stats":
         stats(settings)
     return 0

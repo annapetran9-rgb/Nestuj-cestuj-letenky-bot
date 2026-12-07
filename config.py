@@ -48,6 +48,7 @@ class Settings:
     min_history_observations: int = 30
     deal_drop_threshold: float = 0.40
     error_fare_drop_threshold: float = 0.60
+    max_alerts_per_day: int = 6
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -70,6 +71,7 @@ class Settings:
             min_history_observations=_env_int("MIN_HISTORY_OBSERVATIONS", 30),
             deal_drop_threshold=_env_float("DEAL_DROP_THRESHOLD", 0.40),
             error_fare_drop_threshold=_env_float("ERROR_FARE_DROP_THRESHOLD", 0.60),
+            max_alerts_per_day=_env_int("MAX_ALERTS_PER_DAY", 6),
         )
 
 

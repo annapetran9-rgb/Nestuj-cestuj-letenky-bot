@@ -27,8 +27,9 @@ CREATE INDEX IF NOT EXISTS idx_obs_route_month
     ON fare_observations (origin, destination, depart_month);
 CREATE INDEX IF NOT EXISTS idx_obs_observed
     ON fare_observations (observed_at);
-CREATE INDEX IF NOT EXISTS idx_obs_fingerprint
-    ON fare_observations (fingerprint);
+-- idx_obs_fingerprint zrušen: žádný dotaz podle fingerprintu v pozorováních
+-- nehledá a v bezplatném Neonu (512 MB) je každý megabajt znát.
+DROP INDEX IF EXISTS idx_obs_fingerprint;
 
 
 -- Co už bylo odesláno. Brání tomu, aby stejná nabídka přišla dvakrát.

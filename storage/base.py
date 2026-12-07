@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from typing import Protocol, Sequence, runtime_checkable
 
+from analysis.selection import SentAlert
 from collectors.base import FareObservation
 
 
@@ -17,6 +18,10 @@ from collectors.base import FareObservation
 #: potřeba, a limit `MIN_HISTORY_OBSERVATIONS` by se „splnil" za den jedinou
 #: opakovanou letenkou. Změna ceny se uloží vždy (jiný fingerprint).
 REPEAT_INTERVAL_HOURS = 24
+
+#: Pozorování starší než tohle se mažou. Baseline bere posledních 90 dní, ale
+#: bezplatný Neon má 512 MB — 75 dní je kompromis, který se do limitu vejde.
+RETENTION_DAYS = 75
 
 
 @runtime_checkable
@@ -53,17 +58,40 @@ class Store(Protocol):
         """
         ...
 
+    def route_prices_bulk(
+        self,
+        origins: Sequence[str],
+        days_back: int = 90,
+        exclude_recent_hours: int = 0,
+    ) -> dict[tuple[str, str, str, bool], list[float]]:
+        """Celá historie najednou: (odlet, cíl, měsíc, jednosměrná?) → ceny v CZK.
+
+        Jeden dotaz místo tisíců — databáze je v cloudu a každý dotaz stojí
+        desítky milisekund. Zpáteční a jednosměrné letenky se NIKDY nemíchají:
+        jednosměrka by vedle zpátečních cen vypadala jako chyba v ceně.
+        Pro `exclude_recent_hours` platí totéž co u `route_prices`.
+        """
+        ...
+
     def recent_observations(self, hours: int = 24) -> list[FareObservation]:
         """Pozorování z posledních N hodin — kandidáti na vyhodnocení."""
         ...
 
     def observation_count(self) -> int: ...
 
+    def prune(self, days: int = RETENTION_DAYS) -> int:
+        """Smaže pozorování starší než N dní. Vrací počet smazaných řádků."""
+        ...
+
     def route_summary(self, limit: int = 20) -> list[tuple[str, str, int, float]]:
         """(origin, destination, počet pozorování, nejnižší cena) pro `stats`."""
         ...
 
     def was_alerted(self, fingerprint: str) -> bool: ...
+
+    def recent_alerts(self, days: int = 7) -> list["SentAlert"]:
+        """Nabídky odeslané za posledních N dní — pro pauzu u destinace a denní limit."""
+        ...
 
     def mark_alerted(
         self,

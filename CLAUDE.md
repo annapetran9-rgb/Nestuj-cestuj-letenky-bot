@@ -81,7 +81,7 @@ Tento soubor je závazný. Když se v něm něco neshoduje s kódem, ptej se —
 
 - [x] 1. Skelet, schéma DB, Ryanair collector, dry-run
 - [x] 2. Travelpayouts collector, normalizace
-- [ ] 3. GitHub Actions cron, 2–4 týdny sběr dat naprázdno
+- [x] 3. GitHub Actions cron, sběr dat naprázdno (26. 11. – 7. 12. 2026)
 - [x] 4a. Scoring a detekce chybových cen (zbývá verifikace přes SerpApi)
 - [x] 5a. Telegram notifier + univerzální stránka `/nabidka` (žije v repu webu: `nabidka.html` + `js/nabidka.js`)
 - [x] 5b. E-mailová upozornění jako kampaň v Ecomailu na segment LETENKY (`notify/mailer.py`);
@@ -91,7 +91,18 @@ Tento soubor je závazný. Když se v něm něco neshoduje s kódem, ptej se —
 - [ ] 7. Formulář na webu (přes stávající `api/subscribe.php` webu → Ecomail, preference
   „Levné letenky"), denní souhrn místo e-mailu po každém běhu
 
+- [x] 4b. Výběr nabídek (`analysis/selection.py`): každá destinace 1×, pauza 7 dní,
+  max `MAX_ALERTS_PER_DAY` denně, max 2 na region; chyby v ceně mimo limit.
+  Alerty zapnuté 7. 12. 2026: ráno souhrn, přes den hodinově jen chyby v ceně.
+
 Když dokončíš milník, zaškrtni ho tady.
+
+## Místo v databázi
+
+Bezplatný Neon má 512 MB. Proto: `deep_link` se neukládá, pozorování starší
+než `RETENTION_DAYS` (75) se mažou při každém sběru, u dálkových tras se bere
+20 termínů. Odhad ustáleného stavu ~400 MB — při růstu nad limit sniž
+`RETENTION_DAYS` nebo `LONG_HAUL_RESULTS_PER_ROUTE`.
 
 ## Co zatím chybí a ví se o tom
 

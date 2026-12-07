@@ -113,3 +113,34 @@ def test_stejna_cena_v_ruznych_dnech_jsou_dve_pozorovani(store):
 
 def test_opakovani_v_jedne_davce_se_vyradi(store):
     assert store.add_observations([fare(11980), fare(11980)]) == 1
+
+
+def test_hromadna_historie_nemicha_zpatecni_a_jednosmerne(store):
+    """Jednosměrka nesmí být hodnocená proti cenám zpátečních letenek."""
+    stare = datetime.now(timezone.utc) - timedelta(days=5)
+    jednosmerna = FareObservation(
+        source="travelpayouts", origin="PRG", destination="MNL",
+        depart_date=date(2027, 3, 14), price=6000, currency="CZK", price_czk=6000,
+        observed_at=stare,
+    )
+    store.add_observations([fare(14000, observed_at=stare), fare(15000, observed_at=stare),
+                            jednosmerna, fare(4200)])
+    history = store.route_prices_bulk(("PRG",), exclude_recent_hours=24)
+    assert sorted(history[("PRG", "MNL", "2027-03", False)]) == [14000.0, 15000.0]
+    assert history[("PRG", "MNL", "2027-03", True)] == [6000.0]
+    # nejnovější okno (kandidát 4200) se do historie nepočítá
+    assert 4200.0 not in history[("PRG", "MNL", "2027-03", False)]
+    assert store.route_prices_bulk(("VIE",)) == {}
+
+
+def test_stara_pozorovani_se_mazou(store):
+    stare = datetime.now(timezone.utc) - timedelta(days=100)
+    store.add_observations([fare(9000, observed_at=stare), fare(11980)])
+    assert store.prune(days=75) == 1
+    assert store.observation_count() == 1
+
+
+def test_odkaz_se_neuklada(store):
+    obs = fare()
+    store.add_observations([obs])
+    assert store.recent_observations()[0].deep_link is None

@@ -1,22 +1,26 @@
-# Vyhodnocení a odesílání alertů. Milník 4 a 5.
+# Vyhodnocení a odesílání upozornění (Telegram + kampaň v Ecomailu).
 #
-# ZÁMĚRNĚ BEZ AUTOMATICKÉHO ROZVRHU. Zapni `schedule` níž teprve až
-# `pipeline.py stats` ukáže aspoň 30 pozorování na trasách, které tě zajímají
-# (běžně po 2–4 týdnech sběru). Do té doby pouštěj ručně přes "Run workflow"
-# a kontroluj, co by to poslalo.
+# Rytmus:
+#   - ráno jeden souhrn s nejlepšími nabídkami dne (nejvýš MAX_ALERTS_PER_DAY,
+#     každá destinace jednou, stejná znovu nejdřív za 7 dní),
+#   - přes den každou hodinu jen hlídání chyb v ceně — ty chodí hned.
+# Časy jsou v UTC: 6:23 UTC = 7:23 v zimě / 8:23 v létě.
+#
+# Potřebné secrets: DATABASE_URL, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID,
+# TRAVELPAYOUTS_MARKER, ECOMAIL_API_KEY.
 
 name: Alerty na levné letenky
 
 on:
+  schedule:
+    - cron: "23 6 * * *"      # ranní souhrn
+    - cron: "53 7-20 * * *"   # přes den jen chyby v ceně
   workflow_dispatch:
     inputs:
       notify:
         description: "Skutečně poslat do Telegramu a e-mailem (jinak jen vypíše)"
         type: boolean
         default: false
-  # Odkomentuj, až budeš mít historii a odladěné prahy:
-  # schedule:
-  #   - cron: "23 5-21 * * *"
 
 concurrency:
   group: alerts
@@ -43,14 +47,17 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           ECOMAIL_API_KEY: ${{ secrets.ECOMAIL_API_KEY }}
-          ECOMAIL_LIST_ID: ${{ secrets.ECOMAIL_LIST_ID }}
-          ECOMAIL_SEGMENT_ID: ${{ secrets.ECOMAIL_SEGMENT_ID }}
+          # Není tajné: seznam „Nestůj, cestuj! - odběratelé" a segment LETENKY
+          ECOMAIL_LIST_ID: "2"
+          ECOMAIL_SEGMENT_ID: "6a7d68c3bd46c"
           ALERT_EMAIL_FROM: letenky@novinky.nestuj-cestuj.cz
           ALERT_EMAIL_REPLY_TO: info@nestuj-cestuj.cz
           SITE_BASE_URL: https://nestuj-cestuj.cz
         run: |
-          if [ "${{ github.event_name }}" = "schedule" ] || \
-             [ "${{ inputs.notify }}" = "true" ]; then
+          if [ "${{ github.event.schedule }}" = "53 7-20 * * *" ]; then
+            python3 pipeline.py analyze --notify --errors-only
+          elif [ "${{ github.event_name }}" = "schedule" ] || \
+               [ "${{ inputs.notify }}" = "true" ]; then
             python3 pipeline.py analyze --notify
           else
             python3 pipeline.py analyze

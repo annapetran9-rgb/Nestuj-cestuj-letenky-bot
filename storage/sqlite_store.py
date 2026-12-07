@@ -8,7 +8,8 @@ from typing import Sequence
 
 from collectors.base import FareObservation
 from config import ROOT
-from storage.base import REPEAT_INTERVAL_HOURS, skip_repeats
+from analysis.selection import SentAlert
+from storage.base import REPEAT_INTERVAL_HOURS, RETENTION_DAYS, skip_repeats
 
 
 class SQLiteStore:
@@ -44,7 +45,8 @@ class SQLiteStore:
                 o.depart_date.isoformat(),
                 o.return_date.isoformat() if o.return_date else None,
                 o.depart_month, o.price, o.currency, o.price_czk,
-                o.airline, o.flight_number, o.transfers, o.deep_link,
+                o.airline, o.flight_number, o.transfers,
+                None,  # deep_link se neukládá — odkazy skládá notify/links.py, šetří půlku místa
                 o.fingerprint(), o.observed_at.isoformat(),
             )
             for o in fresh
@@ -78,6 +80,29 @@ class SQLiteStore:
         )
         return [row[0] for row in cursor.fetchall()]
 
+    def route_prices_bulk(
+        self, origins: Sequence[str], days_back: int = 90,
+        exclude_recent_hours: int = 0,
+    ) -> dict[tuple[str, str, str, bool], list[float]]:
+        now = datetime.now(timezone.utc)
+        since = (now - timedelta(days=days_back)).isoformat()
+        until = (now - timedelta(hours=exclude_recent_hours)).isoformat()
+        result: dict[tuple[str, str, str, bool], list[float]] = {}
+        if not origins:
+            return result
+        marks = ",".join(['?'] * len(origins))
+        cur = self.conn.execute(
+            f"""SELECT origin, destination, depart_month, return_date IS NULL, price_czk
+                FROM fare_observations
+                WHERE origin IN ({marks})
+                  AND observed_at >= ? AND observed_at < ?
+                  AND price_czk IS NOT NULL""",
+            (*origins, since, until),
+        )
+        for origin, destination, month, one_way, price in cur.fetchall():
+            result.setdefault((origin, destination, month, bool(one_way)), []).append(float(price))
+        return result
+
     def recent_observations(self, hours: int = 24) -> list[FareObservation]:
         since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
         cursor = self.conn.execute(
@@ -108,6 +133,14 @@ class SQLiteStore:
             observed_at=datetime.fromisoformat(row[12]),
         )
 
+    def prune(self, days: int = RETENTION_DAYS) -> int:
+        before = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        cursor = self.conn.execute(
+            "DELETE FROM fare_observations WHERE observed_at < ?", (before,)
+        )
+        self.conn.commit()
+        return cursor.rowcount
+
     def observation_count(self) -> int:
         return self.conn.execute("SELECT COUNT(*) FROM fare_observations").fetchone()[0]
 
@@ -126,6 +159,21 @@ class SQLiteStore:
             "SELECT 1 FROM alerts_sent WHERE fingerprint = ?", (fingerprint,)
         ).fetchone()
         return row is not None
+
+    def recent_alerts(self, days: int = 7) -> list[SentAlert]:
+        since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        cursor = self.conn.execute(
+            "SELECT destination, price_czk, sent_at FROM alerts_sent WHERE sent_at >= ?",
+            (since,),
+        )
+        return [self._to_sent_alert(*row) for row in cursor.fetchall()]
+
+    @staticmethod
+    def _to_sent_alert(destination: str, price: float | None, sent_at: str) -> SentAlert:
+        moment = datetime.fromisoformat(sent_at)
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=timezone.utc)
+        return SentAlert(destination, float(price) if price is not None else None, moment)
 
     def mark_alerted(
         self, fingerprint: str, origin: str, destination: str,

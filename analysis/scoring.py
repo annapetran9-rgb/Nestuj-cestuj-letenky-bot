@@ -51,6 +51,7 @@ class Verdict:
     total_cost_czk: float
     reasons: tuple[str, ...] = field(default_factory=tuple)
     rejected_because: str | None = None
+    saving_czk: float = 0.0   # o kolik je levnější než obvyklá cena trasy (medián)
 
     @property
     def needs_verification(self) -> bool:
@@ -149,20 +150,29 @@ def score_fare(
         )
 
     # --- Chyba v ceně: extrémní sleva proti spolehlivé historii ---
+    # Statisticky extrémní sleva nestačí: Kraków–Paříž za 900 Kč je hezká akce,
+    # ne chyba aerolinky. Chyba v ceně musí být i absolutně mimořádně levná pro
+    # svůj region — a u neznámé destinace (bez regionu) to nelze posoudit.
     is_error_fare = bool(
         baseline is not None
         and baseline.count >= min_history
         and drop >= error_fare_drop_threshold
+        and exceptional
         and (cpk is None or distance is None or distance < LONG_HAUL_MIN_KM
              or cpk <= LONG_HAUL_CPK_THRESHOLD)
     )
     if is_error_fare:
         reasons.append("vypadá to na chybu v ceně — ověř a nekupuj nic nevratného")
 
+    saving = (
+        baseline.median - price_czk
+        if baseline is not None and baseline.count >= min_history else 0.0
+    )
     return Verdict(
         is_deal=score >= DEAL_SCORE_THRESHOLD,
         is_error_fare=is_error_fare,
         score=round(score, 2),
         total_cost_czk=round(total, 2),
         reasons=tuple(reasons),
+        saving_czk=round(max(saving, 0.0), 2),
     )
