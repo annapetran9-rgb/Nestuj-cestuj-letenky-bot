@@ -6,7 +6,7 @@
 #   - přes den každou hodinu jen hlídání chyb v ceně — ty chodí hned.
 # Časy jsou v UTC: 6:23 UTC = 7:23 v zimě / 8:23 v létě.
 #
-# Potřebné secrets: DATABASE_URL, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID,
+# Potřebné secrets: DATABASE_URL, TELEGRAM_BOT_TOKEN,
 # TRAVELPAYOUTS_MARKER, ECOMAIL_API_KEY, UNSPLASH_ACCESS_KEY (fotky; bez něj
 # chodí nabídky bez fotky).
 
@@ -46,7 +46,9 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           TRAVELPAYOUTS_MARKER: ${{ secrets.TRAVELPAYOUTS_MARKER }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          # Kanál „Akční letenky | Nestůj, cestuj!" (bot je v něm správce s právem
+          # posílat zprávy). ID není tajné — bez tokenu bota se s ním nic nedá dělat.
+          TELEGRAM_CHAT_ID: "-1005669613023"
           ECOMAIL_API_KEY: ${{ secrets.ECOMAIL_API_KEY }}
           UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
           # Není tajné: seznam „Nestůj, cestuj! - odběratelé" a segment LETENKY
