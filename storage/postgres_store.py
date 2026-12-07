@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Sequence
 
 from collectors.base import FareObservation
+from collectors.photos import Photo
 from config import ROOT
 from analysis.selection import SentAlert
 from storage.base import REPEAT_INTERVAL_HOURS, RETENTION_DAYS, skip_repeats
@@ -228,6 +229,31 @@ class PostgresStore:
                     1 if is_error_fare else 0, channel,
                     datetime.now(timezone.utc).isoformat(),
                 ),
+            )
+
+    def get_photo(self, destination: str) -> Photo | None:
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "SELECT photo_url, author, author_url, source FROM destination_photos WHERE destination = %s",
+                (destination,),
+            )
+            row = cur.fetchone()
+        if not row:
+            return None
+        return Photo(url=row[0], author=row[1], author_url=row[2] or "", source=row[3])
+
+    def save_photo(self, destination: str, photo: Photo, query: str) -> None:
+        with self.conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO destination_photos
+                   (destination, photo_url, author, author_url, source, query, updated_at)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s)
+                   ON CONFLICT (destination) DO UPDATE SET
+                     photo_url = EXCLUDED.photo_url, author = EXCLUDED.author,
+                     author_url = EXCLUDED.author_url, source = EXCLUDED.source,
+                     query = EXCLUDED.query, updated_at = EXCLUDED.updated_at""",
+                (destination, photo.url, photo.author, photo.author_url, photo.source, query,
+                 datetime.now(timezone.utc).isoformat()),
             )
 
     def destination_page_url(self, destination: str) -> str | None:

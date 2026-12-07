@@ -32,6 +32,7 @@ def _env_int(name: str, default: int) -> int:
 class Settings:
     travelpayouts_token: str = ""
     travelpayouts_marker: str = ""
+    unsplash_access_key: str = ""
     serpapi_key: str = ""
     database_url: str = ""
     sqlite_path: str = "flight_deals.db"
@@ -55,6 +56,7 @@ class Settings:
         return cls(
             travelpayouts_token=os.environ.get("TRAVELPAYOUTS_TOKEN", "").strip(),
             travelpayouts_marker=os.environ.get("TRAVELPAYOUTS_MARKER", "").strip(),
+            unsplash_access_key=os.environ.get("UNSPLASH_ACCESS_KEY", "").strip(),
             serpapi_key=os.environ.get("SERPAPI_KEY", "").strip(),
             database_url=os.environ.get("DATABASE_URL", "").strip(),
             sqlite_path=os.environ.get("SQLITE_PATH", "flight_deals.db").strip(),

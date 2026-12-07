@@ -1,0 +1,3 @@
+{
+  "_navod": "Vlastní fotky mají přednost před Unsplashem. Klíč = IATA kód cíle (letiště nebo města), url = fotka nahraná na webu (https://nestuj-cestuj.cz/images/...), ideálně na šířku 1200×600. Příklad: \"BKK\": {\"url\": \"https://nestuj-cestuj.cz/images/bangkok.jpg\", \"author\": \"Anna Petráňová\"}"
+}

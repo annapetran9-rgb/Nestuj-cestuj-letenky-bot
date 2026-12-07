@@ -25,7 +25,9 @@ from analysis.airports import (
 from analysis.baseline import compute_baseline
 from analysis.scoring import Verdict, score_fare
 from analysis.selection import select_deals
-from collectors import fx, ryanair, travelpayouts
+from analysis.airports import airport
+from collectors import fx, places, ryanair, travelpayouts
+from collectors.photos import Photo, fetch_photo, own_photo
 from collectors.base import FareObservation, dedupe
 from config import Settings, load_dotenv
 from notify import mailer, telegram
@@ -69,6 +71,31 @@ def month_windows(date_from: date, date_to: date) -> list[tuple[date, date]]:
         windows.append((start, end))
         start = next_month
     return windows
+
+
+def photo_for(store: Store, settings: Settings, destination: str) -> Photo | None:
+    """Fotka destinace: vlastní → uložená → nově nalezená na Unsplashi (a uložit)."""
+    own = own_photo(destination)
+    if own is not None:
+        return own
+    saved = store.get_photo(destination)
+    if saved is not None:
+        return saved
+    if not settings.unsplash_access_key:
+        return None
+    info = airport(destination)
+    place = places.lookup(destination)
+    if place is not None:
+        query = f"{place.city} {place.country}".strip()
+    elif info is not None:
+        query = info.name
+    else:
+        return None
+    photo = fetch_photo(settings.unsplash_access_key, query)
+    if photo is not None:
+        store.save_photo(destination, photo, query)
+        log.info("fotka pro %s (%s): %s", destination, query, photo.author)
+    return photo
 
 
 def departs_near_home(observation: FareObservation) -> bool:
@@ -268,29 +295,44 @@ def analyze(settings: Settings, notify: bool, hours: int = 24,
 
         # Nalezené nabídky: (pozorování, verdikt, letenka, web, fingerprint, telegram_ok)
         found: list[tuple[FareObservation, Verdict, str, str, str, bool]] = []
+        photos: dict[str, Photo] = {}
         for obs, verdict in chosen:
             print(format_plain(obs, verdict))
             if not notify:
                 continue
+            photo = photo_for(store, settings, obs.destination)
+            if photo is not None:
+                photos[obs.destination] = photo
+            place = places.lookup(obs.destination)
             page_url = offer_page_link(
                 obs, settings.site_base_url, store.destination_page_url(obs.destination),
+                photo=photo,
+                place_name=place.city if place else None,
+                country_name=place.country if place else None,
             )
             # Odkaz na srovnání cen (Aviasales s markerem = provize). Nákup u dopravce
             # doplní formátovače zprávy přes notify.links.airline_link.
             flight_url = aviasales_link(obs, settings.travelpayouts_marker)
             telegram_ok = False
             if settings.telegram_bot_token and settings.telegram_chat_id:
-                telegram_ok = telegram.send_message(
-                    settings.telegram_bot_token, settings.telegram_chat_id,
-                    format_telegram(obs, verdict, flight_url, page_url),
-                )
+                message = format_telegram(obs, verdict, flight_url, page_url, photo)
+                if photo is not None:
+                    telegram_ok = telegram.send_photo(
+                        settings.telegram_bot_token, settings.telegram_chat_id,
+                        photo.url, message,
+                    )
+                else:
+                    telegram_ok = telegram.send_message(
+                        settings.telegram_bot_token, settings.telegram_chat_id, message,
+                    )
             found.append((obs, verdict, flight_url, page_url, obs.fingerprint(), telegram_ok))
 
         email_ok = False
         if notify and found and settings.ecomail_api_key:
             subject, html, _ = format_email(
                 [(obs, verdict, flight_url, page_url)
-                 for obs, verdict, flight_url, page_url, _, _ in found]
+                 for obs, verdict, flight_url, page_url, _, _ in found],
+                photos=photos,
             )
             stamp = datetime.now(timezone.utc).strftime("%-d. %-m. %Y %H:%M UTC")
             email_ok = mailer.send_campaign(

@@ -17,6 +17,7 @@ from urllib.parse import urlencode
 
 from analysis.airports import airport
 from collectors.base import FareObservation
+from collectors.photos import Photo
 
 AVIASALES_SEARCH = "https://www.aviasales.com/search"
 
@@ -58,6 +59,9 @@ def offer_page_link(
     site_base_url: str,
     destination_page_url: str | None = None,
     campaign: str = "telegram",
+    photo: "Photo | None" = None,
+    place_name: str | None = None,
+    country_name: str | None = None,
 ) -> str:
     """Odkaz na vlastní web — stránka destinace, nebo univerzální `/nabidka`.
 
@@ -77,9 +81,9 @@ def offer_page_link(
 
     info = airport(observation.destination)
     params = {
-        "misto": info.name if info else observation.destination,
+        "misto": info.name if info else (place_name or observation.destination),
         "iata": observation.destination,
-        "zeme": info.country if info else "",
+        "zeme": info.country if info else (country_name or ""),
         "odlet": observation.origin,
         # kód dopravce pro tlačítko „Koupit u dopravce" (stránka si ho ověří sama)
         "dopravce": "FR" if observation.source == "ryanair" else (observation.airline or ""),
@@ -94,6 +98,10 @@ def offer_page_link(
         ),
         **utm,
     }
+    if photo is not None:
+        # stránka si adresy ověří (jen images.unsplash.com a nestuj-cestuj.cz)
+        params.update({"foto": photo.url, "foto_autor": photo.author,
+                       "foto_odkaz": photo.author_url})
     clean = {k: v for k, v in params.items() if v != ""}
     return f"{site_base_url}/nabidka?{urlencode(clean)}"
 

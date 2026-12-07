@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Sequence
 
 from collectors.base import FareObservation
+from collectors.photos import Photo
 from config import ROOT
 from analysis.selection import SentAlert
 from storage.base import REPEAT_INTERVAL_HOURS, RETENTION_DAYS, skip_repeats
@@ -189,6 +190,25 @@ class SQLiteStore:
                 1 if is_error_fare else 0, channel,
                 datetime.now(timezone.utc).isoformat(),
             ),
+        )
+        self.conn.commit()
+
+    def get_photo(self, destination: str) -> Photo | None:
+        row = self.conn.execute(
+            "SELECT photo_url, author, author_url, source FROM destination_photos WHERE destination = ?",
+            (destination,),
+        ).fetchone()
+        if not row:
+            return None
+        return Photo(url=row[0], author=row[1], author_url=row[2] or "", source=row[3])
+
+    def save_photo(self, destination: str, photo: Photo, query: str) -> None:
+        self.conn.execute(
+            """INSERT OR REPLACE INTO destination_photos
+               (destination, photo_url, author, author_url, source, query, updated_at)
+               VALUES (?,?,?,?,?,?,?)""",
+            (destination, photo.url, photo.author, photo.author_url, photo.source, query,
+             datetime.now(timezone.utc).isoformat()),
         )
         self.conn.commit()
 

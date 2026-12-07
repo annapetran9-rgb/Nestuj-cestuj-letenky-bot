@@ -1,0 +1,26 @@
+{
+  "total": 3,
+  "total_pages": 1,
+  "results": [
+    {
+      "id": "abc123",
+      "likes": 120,
+      "urls": {"raw": "https://images.unsplash.com/photo-1?ixid=AAA", "regular": "https://images.unsplash.com/photo-1?w=1080"},
+      "links": {"download_location": "https://api.unsplash.com/photos/abc123/download?ixid=AAA"},
+      "user": {"name": "Jana Nováková", "links": {"html": "https://unsplash.com/@jana"}}
+    },
+    {
+      "id": "def456",
+      "likes": 980,
+      "urls": {"raw": "https://images.unsplash.com/photo-2?ixid=BBB", "regular": "https://images.unsplash.com/photo-2?w=1080"},
+      "links": {"download_location": "https://api.unsplash.com/photos/def456/download?ixid=BBB"},
+      "user": {"name": "Tom Lee", "links": {"html": "https://unsplash.com/@tomlee"}}
+    },
+    {
+      "id": "broken",
+      "likes": 5000,
+      "urls": {},
+      "user": {"name": "Bez obrázku"}
+    }
+  ]
+}

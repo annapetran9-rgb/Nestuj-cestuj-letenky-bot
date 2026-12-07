@@ -74,3 +74,16 @@ CREATE TABLE IF NOT EXISTS destination_pages (
     click_count     INTEGER NOT NULL DEFAULT 0,  -- kolik kliknutí to dostalo
     updated_at      TEXT
 );
+
+
+-- Náhledové fotky destinací. Každá destinace se na Unsplashi hledá jen jednou,
+-- pak se bere odsud (vlastní fotky v data/own_photos.json mají přednost).
+CREATE TABLE IF NOT EXISTS destination_photos (
+    destination     TEXT PRIMARY KEY,  -- IATA kód cíle
+    photo_url       TEXT NOT NULL,
+    author          TEXT NOT NULL,
+    author_url      TEXT,
+    source          TEXT NOT NULL,     -- "unsplash"
+    query           TEXT,              -- podle čeho se hledalo
+    updated_at      TEXT NOT NULL
+);

@@ -8,6 +8,8 @@ from __future__ import annotations
 from analysis.airports import airport
 from analysis.scoring import Verdict
 from collectors.base import FareObservation
+from collectors.photos import Photo, unsplash_home
+from collectors.places import lookup as place_lookup
 from notify.links import airline_link
 
 SOURCE_LABELS = {
@@ -61,16 +63,15 @@ def format_telegram(
     verdict: Verdict,
     flight_url: str,
     page_url: str,
+    photo: Photo | None = None,
 ) -> str:
-    """Zpráva pro Telegram (HTML parse mode)."""
-    destination = airport(observation.destination)
-    headline = destination.name if destination else observation.destination
-    country = f", {destination.country}" if destination else ""
-
+    """Zpráva pro Telegram (HTML parse mode). Fotku posílá telegram.send_photo,
+    tady se jen doplní popisek autora."""
+    heading = destination_title(observation.destination)
     if verdict.is_error_fare:
-        title = f"⚠️ Možná chyba v ceně: {headline}{country}"
+        title = f"⚠️ Možná chyba v ceně: {heading}"
     else:
-        title = f"✈️ {headline}{country}"
+        title = f"✈️ {heading}"
 
     lines = [f"<b>{title}</b>", ""]
     lines.append(f"{'↔️' if observation.return_date else '➡️'} <b>{trip_type(observation)}</b>")
@@ -116,6 +117,14 @@ def format_telegram(
         f"<i>Zdroj {source}, cena zjištěna {observed} UTC. "
         f"Ceny se mění po hodinách — ověř si ji, než budeš plánovat dál.</i>"
     )
+    if photo is not None:
+        if photo.source == "unsplash":
+            lines.append(
+                f'<i>Foto: <a href="{photo.author_url}">{photo.author}</a> / '
+                f'<a href="{unsplash_home()}">Unsplash</a></i>'
+            )
+        else:
+            lines.append(f"<i>{photo.credit_text}</i>")
 
     return "\n".join(lines)
 
@@ -171,10 +180,18 @@ def _dates(observation: FareObservation) -> str:
 
 
 def _headline(observation: FareObservation) -> str:
-    destination = airport(observation.destination)
-    if destination is None:
-        return observation.destination
-    return f"{destination.name}, {destination.country}"
+    return destination_title(observation.destination)
+
+
+def destination_title(iata: str) -> str:
+    """„Bangkok Suvarnabhumi, Thajsko"; u cílů mimo náš seznam „Basel, Switzerland"."""
+    destination = airport(iata)
+    if destination is not None:
+        return f"{destination.name}, {destination.country}"
+    place = place_lookup(iata, fetch=False)
+    if place is not None:
+        return f"{place.city}, {place.country}" if place.country else place.city
+    return iata
 
 
 def email_subject(deals: list[EmailDeal]) -> str:
@@ -202,7 +219,9 @@ def email_subject(deals: list[EmailDeal]) -> str:
     return subject
 
 
-def format_email(deals: list[EmailDeal]) -> tuple[str, str, str]:
+def format_email(
+    deals: list[EmailDeal], photos: dict[str, Photo] | None = None,
+) -> tuple[str, str, str]:
     """(předmět, HTML, prostý text) pro souhrnný e-mail s nabídkami.
 
     Pravidlo z CLAUDE.md: jen odkaz na letenku a na vlastní web,
@@ -263,9 +282,29 @@ def format_email(deals: list[EmailDeal]) -> tuple[str, str, str]:
         else:
             main_label, main_url = "Porovnat ceny a koupit", flight_url
             compare_html, direct_note = "", ""
+        photo = (photos or {}).get(obs.destination)
+        photo_html = ""
+        if photo is not None:
+            credit = (
+                f'Foto: <a href="{escape(photo.author_url)}" style="color:{MUTED}">{escape(photo.author)}</a>'
+                f' / <a href="{escape(unsplash_home())}" style="color:{MUTED}">Unsplash</a>'
+                if photo.source == "unsplash" else escape(photo.credit_text)
+            )
+            photo_html = (
+                f'<tr><td style="padding:0;line-height:0">'
+                f'<a href="{escape(page_url)}"><img src="{escape(photo.url)}" width="556" '
+                f'alt="{escape(_headline(obs))}" style="display:block;width:100%;max-width:556px;'
+                f'height:auto;border:0;border-radius:16px 16px 0 0"></a></td></tr>'
+            )
+            photo_credit = (
+                f'<div style="font-family:{FONT_BODY};font-size:11px;color:{MUTED};margin-top:6px">{credit}</div>'
+            )
+        else:
+            photo_credit = ""
         cards.append(f"""
 <tr><td style="padding:0 20px 16px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;box-shadow:0 8px 30px rgba(48,70,48,0.06)">
+{photo_html}
 <tr><td style="padding:22px 22px 20px">
   {badge}
   <div style="font-family:{FONT_BODY};font-size:13px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:{ACCENT};margin:0 0 2px">{trip_type(obs)}</div>
@@ -285,6 +324,7 @@ def format_email(deals: list[EmailDeal]) -> tuple[str, str, str]:
   </div>
   {direct_note}
   <div style="font-family:{FONT_BODY};font-size:12px;color:{MUTED};margin-top:14px">Zdroj {escape(source)}, cena zjištěna {observed} UTC.</div>
+  {photo_credit}
 </td></tr></table>
 </td></tr>""")
 

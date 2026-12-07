@@ -10,6 +10,7 @@ from typing import Protocol, Sequence, runtime_checkable
 
 from analysis.selection import SentAlert
 from collectors.base import FareObservation
+from collectors.photos import Photo
 
 
 #: Stejná nabídka (stejný fingerprint = stejná trasa, termín i cena) se uloží
@@ -103,6 +104,12 @@ class Store(Protocol):
         is_error_fare: bool,
         channel: str,
     ) -> None: ...
+
+    def get_photo(self, destination: str) -> "Photo | None":
+        """Uložená fotka destinace, nebo None."""
+        ...
+
+    def save_photo(self, destination: str, photo: "Photo", query: str) -> None: ...
 
     def destination_page_url(self, destination: str) -> str | None:
         """URL stránky destinace, nebo None když ještě neexistuje."""

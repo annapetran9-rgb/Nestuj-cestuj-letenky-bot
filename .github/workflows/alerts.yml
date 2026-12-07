@@ -7,7 +7,8 @@
 # Časy jsou v UTC: 6:23 UTC = 7:23 v zimě / 8:23 v létě.
 #
 # Potřebné secrets: DATABASE_URL, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID,
-# TRAVELPAYOUTS_MARKER, ECOMAIL_API_KEY.
+# TRAVELPAYOUTS_MARKER, ECOMAIL_API_KEY, UNSPLASH_ACCESS_KEY (fotky; bez něj
+# chodí nabídky bez fotky).
 
 name: Alerty na levné letenky
 
@@ -47,6 +48,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           ECOMAIL_API_KEY: ${{ secrets.ECOMAIL_API_KEY }}
+          UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
           # Není tajné: seznam „Nestůj, cestuj! - odběratelé" a segment LETENKY
           ECOMAIL_LIST_ID: "2"
           ECOMAIL_SEGMENT_ID: "6a7d68c3bd46c"

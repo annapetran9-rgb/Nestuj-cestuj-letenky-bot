@@ -97,6 +97,16 @@ Tento soubor je závazný. Když se v něm něco neshoduje s kódem, ptej se —
 
 Když dokončíš milník, zaškrtni ho tady.
 
+## Fotky destinací
+
+`collectors/photos.py`: vlastní fotky (`data/own_photos.json`, IATA → URL na webu)
+→ uložená fotka (tabulka destination_photos) → hledání na Unsplashi (každá destinace
+jen jednou). Podmínky Unsplash API: hotlinking z images.unsplash.com, autor + odkaz
+na Unsplash s utm parametry, volat download_location. Na webu musí CSP (img-src
+v .htaccess i v nabidka.html) povolovat https://images.unsplash.com.
+Anglické názvy měst pro hledání a pro cíle mimo `analysis/airports.py` bere
+`collectors/places.py` z veřejného číselníku Travelpayouts.
+
 ## Místo v databázi
 
 Bezplatný Neon má 512 MB. Proto: `deep_link` se neukládá, pozorování starší
