@@ -62,6 +62,7 @@ def offer_page_link(
     photo: "Photo | None" = None,
     place_name: str | None = None,
     country_name: str | None = None,
+    map_query: str | None = None,
 ) -> str:
     """Odkaz na vlastní web — stránka destinace, nebo univerzální `/nabidka`.
 
@@ -98,6 +99,8 @@ def offer_page_link(
         ),
         **utm,
     }
+    if map_query:
+        params["mapa"] = map_query  # „Bangkok, Thailand" pro mapu ubytování Stay22
     if photo is not None:
         # stránka si adresy ověří (jen images.unsplash.com a nestuj-cestuj.cz)
         params.update({"foto": photo.url, "foto_autor": photo.author,

@@ -77,7 +77,7 @@ def test_akce_se_najde_az_po_nasbirani_historie(store):
     verdict = score_fare(kandidat, baseline)
     assert verdict.is_deal is True
 
-    # Zpráva se vyrenderuje a obsahuje oba odkazy
+    # Zpráva se vyrenderuje: jediný odkaz „Zjistit víc" na /nabidka
     message = format_telegram(
         kandidat, verdict,
         flight_link(kandidat, "654321"),
@@ -85,8 +85,9 @@ def test_akce_se_najde_az_po_nasbirani_historie(store):
     )
     assert "Manila" in message
     assert "10 500 Kč" in message
-    assert "marker=654321" in message
+    assert "Zjistit víc" in message
     assert "/nabidka?" in message
+    assert "marker=" not in message  # letenky jsou až na stránce /nabidka
     assert "ověř" in message
 
     # Deduplikace: po odeslání se stejná nabídka neposílá znovu

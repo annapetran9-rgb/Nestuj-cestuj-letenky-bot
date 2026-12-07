@@ -316,12 +316,18 @@ def analyze(settings: Settings, notify: bool, hours: int = 24,
             if photo is not None:
                 photos[obs.destination] = photo
             place = places.lookup(obs.destination)
-            page_url = offer_page_link(
-                obs, settings.site_base_url, store.destination_page_url(obs.destination),
-                photo=photo,
-                place_name=place.city if place else None,
-                country_name=place.country if place else None,
-            )
+            page_links = {
+                channel: offer_page_link(
+                    obs, settings.site_base_url,
+                    store.destination_page_url(obs.destination),
+                    campaign=channel, photo=photo,
+                    place_name=place.city if place else None,
+                    country_name=place.country if place else None,
+                    map_query=(f"{place.city}, {place.country}" if place else None),
+                )
+                for channel in ("telegram", "email")
+            }
+            page_url = page_links["telegram"]
             # Odkaz na srovnání cen (Aviasales s markerem = provize). Nákup u dopravce
             # doplní formátovače zprávy přes notify.links.airline_link.
             flight_url = aviasales_link(obs, settings.travelpayouts_marker)
@@ -337,7 +343,8 @@ def analyze(settings: Settings, notify: bool, hours: int = 24,
                     telegram_ok = telegram.send_message(
                         settings.telegram_bot_token, settings.telegram_chat_id, message,
                     )
-            found.append((obs, verdict, flight_url, page_url, obs.fingerprint(), telegram_ok))
+            found.append((obs, verdict, flight_url, page_links["email"],
+                          obs.fingerprint(), telegram_ok))
 
         email_ok = False
         if notify and found and settings.ecomail_api_key:

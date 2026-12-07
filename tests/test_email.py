@@ -35,7 +35,8 @@ def test_predmet_ukazuje_nejlevnejsi_nabidku():
 def test_email_obsahuje_odkazy_a_varovani():
     subject, html, text = format_email([deal(9900)])
     assert "Bangkok" in subject
-    assert "marker=812118" in html and "/nabidka?" in html
+    assert "Zjistit víc" in html and "/nabidka?" in html
+    assert "marker=" not in html  # letenky jsou až na stránce /nabidka
     assert "ověř" in html and "ověř" in text
     assert "9 900 Kč" in text
 
@@ -49,8 +50,8 @@ def test_v_emailu_nejsou_odkazy_na_ubytovani():
 
 
 def test_html_je_escapovany():
-    obs, verdict, _, page = deal(9900)
-    _, html, _ = format_email([(obs, verdict, 'https://x.cz/?a=1&b="2"', page)])
+    obs, verdict, flight, _ = deal(9900)
+    _, html, _ = format_email([(obs, verdict, flight, 'https://x.cz/?a=1&b="2"')])
     assert '&amp;b=&quot;2&quot;' in html
 
 
@@ -124,7 +125,8 @@ def test_prestupy_se_sklonuji():
     assert transfers_text(5) == "5 přestupů"
 
 
-def test_tlacitko_koupit_u_dopravce():
+def test_email_a_telegram_maji_stejny_obsah_a_jediny_odkaz():
+    """Přání majitelky: obě upozornění sjednocená, jen „Zjistit víc" na /nabidka."""
     from notify.format import format_telegram
 
     obs = FareObservation(
@@ -132,15 +134,30 @@ def test_tlacitko_koupit_u_dopravce():
         depart_date=date(2027, 2, 10), price=900, currency="CZK", airline="W6",
     ).with_czk(900)
     verdict = score_fare(obs, None)
-    _, html, _ = format_email([(obs, verdict, "https://www.aviasales.com/x?marker=1", "https://web")])
-    assert "Koupit u dopravce (Wizz Air)" in html
-    assert "wizzair.com/cs-cz/booking/select-flight/BUD/BGY/2027-02-10/null" in html
-    assert "Porovnat ceny" in html and "marker=1" in html
-    assert "Koupit u dopravce (Wizz Air)" in format_telegram(obs, verdict, "https://a", "https://w")
-    # neznámý dopravce → jen srovnání
-    unknown = FareObservation(
-        source="travelpayouts", origin="PRG", destination="BKK",
-        depart_date=date(2027, 2, 10), price=9000, currency="CZK", airline="ZZ",
-    ).with_czk(9000)
-    _, html2, _ = format_email([(unknown, score_fare(unknown, None), "https://a", "https://w")])
-    assert "Koupit u dopravce" not in html2 and "Porovnat ceny a koupit" in html2
+    page = "https://nestuj-cestuj.cz/nabidka?iata=BGY"
+    _, html, _ = format_email([(obs, verdict, "https://www.aviasales.com/x?marker=1", page)])
+    telegram = format_telegram(obs, verdict, "https://www.aviasales.com/x?marker=1", page)
+    for content in (html, telegram):
+        assert "Zjistit víc" in content
+        assert "Jednosměrná letenka" in content
+        assert "Budapešť (BUD) → Milán Bergamo (BGY)" in content
+        assert "Koupit u dopravce" not in content and "aviasales" not in content
+        assert "dopravou na letiště" not in content
+        assert "po hodinách" not in content
+        assert "Možná chyba v ceně" not in content
+        assert "Ceny letenek se mění" in content
+
+
+def test_chyba_v_cene_jen_v_poznamce():
+    from notify.format import format_telegram, price_note
+
+    obs = FareObservation(
+        source="travelpayouts", origin="PRG", destination="MNL",
+        depart_date=date(2027, 3, 14), return_date=date(2027, 3, 28),
+        price=4500, currency="CZK",
+    ).with_czk(4500)
+    verdict = score_fare(obs, compute_baseline([14000, 15000, 16000] * 14))
+    assert verdict.is_error_fare
+    assert "nekupuj nic nevratného" in price_note(obs, verdict)
+    assert "nekupuj nic nevratného" in format_telegram(obs, verdict, "a", "https://w")
+    assert email_subject([(obs, verdict, "a", "w")]).startswith("😍")

@@ -65,7 +65,12 @@ Tento soubor je závazný. Když se v něm něco neshoduje s kódem, ptej se —
 - **Affiliate odkazy na ubytování nepatří do e-mailu.** Booking má session cookie,
   klik z e-mailu je u ubytování téměř vždy promarněný. E-mail vede na
   `/nabidka/` na vlastním webu, kde je Stay22 mapa.
-- Do e-mailu patří jen odkaz na letenku (Aviasales/Travelpayouts) a odkaz na vlastní web.
+- E-mail i Telegram mají u každé nabídky jediný odkaz „Zjistit víc" na `/nabidka`
+  (rozhodnutí majitelky 7. 12. 2026). Letenky (Aviasales s markerem, dopravce)
+  a ubytování (Stay22 mapa + odkazy) jsou až na této stránce.
+- E-mail a Telegram mají stejný obsah: typ letenky, trasa, termín, přestupy, cena,
+  důvody, poznámka o ověření ceny. Žádná „cena i s dopravou na letiště", žádný
+  štítek chyby v ceně, žádné „mění se po hodinách".
 
 ## Konvence kódu
 

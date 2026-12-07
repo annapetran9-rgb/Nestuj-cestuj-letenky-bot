@@ -161,8 +161,8 @@ def score_fare(
         and (cpk is None or distance is None or distance < LONG_HAUL_MIN_KM
              or cpk <= LONG_HAUL_CPK_THRESHOLD)
     )
-    if is_error_fare:
-        reasons.append("vypadá to na chybu v ceně — ověř a nekupuj nic nevratného")
+    # Upozornění na možnou chybu v ceně je v poznámce pod nabídkou
+    # (notify.format.price_note), ne mezi důvody.
 
     saving = (
         baseline.median - price_czk

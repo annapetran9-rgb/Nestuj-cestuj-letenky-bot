@@ -6,7 +6,9 @@ rychlost víc než cokoliv jiného — proto je tohle první kanál, ne e-mail.
 """
 from __future__ import annotations
 
+import html
 import json
+import re
 import logging
 import urllib.error
 import urllib.parse
@@ -30,7 +32,10 @@ def send_photo(bot_token: str, chat_id: str, photo_url: str, caption: str) -> bo
     if not bot_token or not chat_id:
         log.warning("Telegram není nastavený (chybí token nebo chat ID)")
         return False
-    if len(caption) <= CAPTION_LIMIT:
+    # Telegram počítá limit z viditelného textu — adresy v odkazech se nepočítají.
+    # Dřív se počítaly a dlouhé odkazy shodily fotku na obyčejnou zprávu.
+    visible = html.unescape(re.sub(r"<[^>]+>", "", caption))
+    if len(visible) <= CAPTION_LIMIT:
         payload = urllib.parse.urlencode({
             "chat_id": chat_id, "photo": photo_url, "caption": caption,
             "parse_mode": "HTML",

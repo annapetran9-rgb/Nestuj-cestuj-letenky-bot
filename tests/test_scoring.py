@@ -43,7 +43,8 @@ def test_extremni_sleva_je_chyba_v_cene():
     assert verdict.is_deal is True
     assert verdict.is_error_fare is True
     assert verdict.needs_verification is True
-    assert any("chyb" in r for r in verdict.reasons)
+    # upozornění je v poznámce pod nabídkou (notify.format.price_note), ne mezi důvody
+    assert not any("chyb" in r for r in verdict.reasons)
 
 
 def test_bez_historie_se_neposila_nic_prumerneho():

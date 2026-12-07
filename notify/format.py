@@ -10,7 +10,6 @@ from analysis.scoring import Verdict
 from collectors.base import FareObservation
 from collectors.photos import Photo, unsplash_home
 from collectors.places import lookup as place_lookup
-from notify.links import airline_link
 
 SOURCE_LABELS = {
     "ryanair": "Ryanair",
@@ -48,14 +47,45 @@ def _nights_word(n: int) -> str:
     return "nocí"
 
 
-def _is_deep(url: str) -> bool:
-    """Vede odkaz rovnou na vyhledávání letu (ne jen na úvodní stránku dopravce)?"""
-    return any(part in url for part in ("/select", "select-flight", "deeplink"))
-
-
 def trip_type(observation: FareObservation) -> str:
     """„Zpáteční letenka" / „Jednosměrná letenka" — u každé nabídky musí být jasné."""
     return "Zpáteční letenka" if observation.return_date else "Jednosměrná letenka"
+
+
+def price_note(observation: FareObservation, verdict: Verdict) -> str:
+    """Poznámka pod nabídkou — stejná v e-mailu, na Telegramu i v textové verzi.
+
+    Bez „mění se po hodinách" a bez štítku chyby v ceně (přání majitelky);
+    u možné chyby v ceně jen doporučení nekupovat nic nevratného.
+    """
+    source = SOURCE_LABELS.get(observation.source, observation.source)
+    note = (
+        f"Cena zjištěna {observed_local(observation)} (zdroj {source}). "
+        "Ceny letenek se mění, než začneš plánovat, ověř si ji."
+    )
+    if verdict.is_error_fare:
+        note += " Může jít o chybu v ceně, proto zatím nekupuj nic nevratného."
+    return note
+
+
+def observed_local(observation: FareObservation) -> str:
+    """Čas zjištění ceny v českém čase, např. „7. 12. v 11:42"."""
+    from zoneinfo import ZoneInfo
+
+    moment = observation.observed_at.astimezone(ZoneInfo("Europe/Prague"))
+    return moment.strftime("%-d. %-m. v %H:%M")
+
+
+def deal_lines(observation: FareObservation, verdict: Verdict) -> list[str]:
+    """Údaje o nabídce jako prostý text — společný základ e-mailu i Telegramu."""
+    lines = [
+        trip_type(observation),
+        f"{_place(observation.origin)} → {_place(observation.destination)}",
+        _dates(observation),
+    ]
+    if observation.transfers:
+        lines.append(transfers_text(observation.transfers))
+    return lines
 
 
 def format_telegram(
@@ -65,58 +95,29 @@ def format_telegram(
     page_url: str,
     photo: Photo | None = None,
 ) -> str:
-    """Zpráva pro Telegram (HTML parse mode). Fotku posílá telegram.send_photo,
-    tady se jen doplní popisek autora."""
-    heading = destination_title(observation.destination)
-    if verdict.is_error_fare:
-        title = f"⚠️ Možná chyba v ceně: {heading}"
-    else:
-        title = f"✈️ {heading}"
+    """Zpráva pro Telegram (HTML parse mode) — stejné údaje jako karta v e-mailu.
 
-    lines = [f"<b>{title}</b>", ""]
-    lines.append(f"{'↔️' if observation.return_date else '➡️'} <b>{trip_type(observation)}</b>")
-    lines.append(f"{_place(observation.origin)} → {_place(observation.destination)}")
-
-    if observation.return_date:
-        lines.append(
-            f"📅 {observation.depart_date.strftime('%-d. %-m.')} – "
-            f"{observation.return_date.strftime('%-d. %-m. %Y')}"
-            f" ({observation.nights} {_nights_word(observation.nights or 0)})"
-        )
-    else:
-        lines.append(f"📅 {observation.depart_date.strftime('%-d. %-m. %Y')}")
-
+    Fotku posílá telegram.send_photo (tenhle text je pak její popisek).
+    `flight_url` se tu už nepoužívá: letenka je na stránce /nabidka.
+    """
+    trip, route, dates, *rest = deal_lines(observation, verdict)
+    lines = [
+        f"<b>✈️ {destination_title(observation.destination)}</b>",
+        "",
+        f"{'↔️' if observation.return_date else '➡️'} <b>{trip}</b>",
+        route,
+        f"📅 {dates}",
+    ]
+    if rest:
+        lines.append(f"🛬 {rest[0]}")
     lines.append(f"💰 <b>{_money(observation.price_czk)}</b>")
-
-    access = verdict.total_cost_czk - (observation.price_czk or 0)
-    if access > 0:
-        lines.append(
-            f"   {_money(verdict.total_cost_czk)} i s dopravou na letiště"
-        )
-
-    if observation.transfers:
-        lines.append(f"🛬 {transfers_text(observation.transfers)}")
-
     if verdict.reasons:
         lines.append("")
         lines.extend(f"• {reason}" for reason in verdict.reasons)
-
     lines.append("")
-    direct = airline_link(observation)
-    if direct:
-        lines.append(f'🔎 <a href="{flight_url}">Porovnat ceny</a>')
-        lines.append(f'🛒 <a href="{direct[1]}">Koupit u dopravce ({direct[0]})</a>')
-    else:
-        lines.append(f'🔎 <a href="{flight_url}">Porovnat ceny a koupit</a>')
-    lines.append(f'🏨 <a href="{page_url}">Kde spát a co vidět</a>')
-
-    source = SOURCE_LABELS.get(observation.source, observation.source)
-    observed = observation.observed_at.strftime("%-d. %-m. %H:%M")
+    lines.append(f'👉 <a href="{page_url}">Zjistit víc</a>')
     lines.append("")
-    lines.append(
-        f"<i>Zdroj {source}, cena zjištěna {observed} UTC. "
-        f"Ceny se mění po hodinách — ověř si ji, než budeš plánovat dál.</i>"
-    )
+    lines.append(f"<i>{price_note(observation, verdict)}</i>")
     if photo is not None:
         if photo.source == "unsplash":
             lines.append(
@@ -125,7 +126,6 @@ def format_telegram(
             )
         else:
             lines.append(f"<i>{photo.credit_text}</i>")
-
     return "\n".join(lines)
 
 
@@ -205,10 +205,7 @@ def email_subject(deals: list[EmailDeal]) -> str:
     obs = min(pool, key=lambda d: d[0].price_czk or 1e12)[0]
     place = _headline(obs).split(",")[0]
     kind = "zpáteční" if obs.return_date else "jednosměrně"
-    if errors:
-        subject = f"😱 Chyba v ceně? {place} za {_money(obs.price_czk)} {kind}"
-    else:
-        subject = f"😍 {place} za {_money(obs.price_czk)} {kind}"
+    subject = f"😍 {place} za {_money(obs.price_czk)} {kind}"
     others = len(deals) - 1
     if others == 1:
         subject += " + 1 další akce"
@@ -224,8 +221,9 @@ def format_email(
 ) -> tuple[str, str, str]:
     """(předmět, HTML, prostý text) pro souhrnný e-mail s nabídkami.
 
-    Pravidlo z CLAUDE.md: jen odkaz na letenku a na vlastní web,
-    žádné affiliate odkazy na ubytování.
+    Každá nabídka má jediné tlačítko „Zjistit víc" na stránku /nabidka, kde je
+    odkaz na letenky i ubytování. Žádné affiliate odkazy přímo v e-mailu
+    (pravidlo z CLAUDE.md o session cookie u ubytování).
     """
     from html import escape
 
@@ -234,56 +232,13 @@ def format_email(
     cards: list[str] = []
     texts: list[str] = []
     for obs, verdict, flight_url, page_url in ordered:
-        badge = (
-            f'<div style="display:inline-block;background:{ACCENT};color:#ffffff;'
-            f'font-family:{FONT_BODY};font-size:12px;font-weight:600;padding:4px 10px;'
-            f'border-radius:999px;margin-bottom:10px">⚠️ Možná chyba v ceně</div>'
-            if verdict.is_error_fare else ""
-        )
-        details = [
-            f"{escape(_place(obs.origin))} → {escape(_place(obs.destination))}",
-            escape(_dates(obs)),
-        ]
-        if obs.transfers:
-            details.append(transfers_text(obs.transfers))
-        access = verdict.total_cost_czk - (obs.price_czk or 0)
-        price_note = (
-            f'<div style="font-family:{FONT_BODY};font-size:13px;color:{MUTED};margin-top:2px">'
-            f"{_money(verdict.total_cost_czk)} i s dopravou na letiště</div>"
-            if access > 0 else ""
-        )
+        trip, route, dates, *rest = deal_lines(obs, verdict)
+        details = [escape(route), escape(dates), *[escape(r) for r in rest]]
         reasons = "".join(
             f'<li style="margin:3px 0">{escape(r)}</li>' for r in verdict.reasons
         )
-        source = SOURCE_LABELS.get(obs.source, obs.source)
-        observed = obs.observed_at.strftime("%-d. %-m. %H:%M")
-        direct = airline_link(obs)
-        # Primární (oranžové) je vždy „Porovnat ceny" (Aviasales, provize),
-        # sekundární (zelené obrysové) „Koupit u dopravce".
-        if direct:
-            main_label, main_url = "Porovnat ceny", flight_url
-            # Sekundární tlačítko jako „btn-outline" na webu: zelený text a rámeček,
-            # po najetí zelené pozadí a bílý text (hover umí Apple Mail, Gmail
-            # i většina mobilů; jinde zůstane obrysové).
-            compare_html = (
-                '<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:10px"><tr>'
-                f'<td style="border-radius:10px;padding:0">'
-                f'<a href="{escape(direct[1])}" class="btn-outline" style="display:inline-block;'
-                f"padding:10px 18px;border:2px solid {PRIMARY};border-radius:10px;"
-                f"font-family:{FONT_BODY};font-size:15px;font-weight:600;color:{PRIMARY};"
-                f'text-decoration:none">{escape(f"Koupit u dopravce ({direct[0]})")}</a></td></tr></table>'
-            )
-            direct_note = (
-                f'<div style="font-family:{FONT_BODY};font-size:12px;color:{MUTED};margin-top:8px">'
-                "Cena přímo u dopravce se může mírně lišit."
-                + ("" if _is_deep(direct[1]) else " Let si na jeho webu vyhledej podle termínu výše.")
-                + "</div>"
-            )
-        else:
-            main_label, main_url = "Porovnat ceny a koupit", flight_url
-            compare_html, direct_note = "", ""
         photo = (photos or {}).get(obs.destination)
-        photo_html = ""
+        photo_html = photo_credit = ""
         if photo is not None:
             credit = (
                 f'Foto: <a href="{escape(photo.author_url)}" style="color:{MUTED}">{escape(photo.author)}</a>'
@@ -299,50 +254,37 @@ def format_email(
             photo_credit = (
                 f'<div style="font-family:{FONT_BODY};font-size:11px;color:{MUTED};margin-top:6px">{credit}</div>'
             )
-        else:
-            photo_credit = ""
         cards.append(f"""
 <tr><td style="padding:0 20px 16px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;box-shadow:0 8px 30px rgba(48,70,48,0.06)">
 {photo_html}
 <tr><td style="padding:22px 22px 20px">
-  {badge}
-  <div style="font-family:{FONT_BODY};font-size:13px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:{ACCENT};margin:0 0 2px">{trip_type(obs)}</div>
+  <div style="font-family:{FONT_BODY};font-size:13px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:{ACCENT};margin:0 0 2px">{escape(trip)}</div>
   <div style="font-family:{FONT_HEADING};font-size:24px;line-height:1.15;font-weight:700;color:{PRIMARY};margin:0 0 6px">{escape(_headline(obs))}</div>
   <div style="font-family:{FONT_BODY};font-size:15px;line-height:1.55;color:{TEXT}">{'<br>'.join(details)}</div>
   <div style="font-family:{FONT_HEADING};font-size:32px;line-height:1.1;font-weight:700;color:{PRIMARY};margin:14px 0 0">{_money(obs.price_czk)}</div>
-  {price_note}
   <ul style="font-family:{FONT_BODY};font-size:14px;line-height:1.45;color:{MUTED};padding-left:18px;margin:12px 0 16px">{reasons}</ul>
   <table role="presentation" cellpadding="0" cellspacing="0"><tr>
     <td style="background:{ACCENT};border-radius:10px;padding:0">
-      <a href="{escape(main_url)}" style="display:inline-block;padding:12px 20px;font-family:{FONT_BODY};font-size:15px;font-weight:600;color:#ffffff;text-decoration:none">{escape(main_label)}</a>
+      <a href="{escape(page_url)}" style="display:inline-block;padding:12px 22px;font-family:{FONT_BODY};font-size:15px;font-weight:600;color:#ffffff;text-decoration:none">Zjistit víc</a>
     </td>
   </tr></table>
-  {compare_html}
-  <div style="font-family:{FONT_BODY};font-size:15px;font-weight:500;margin-top:14px">
-    <a href="{escape(page_url)}" style="color:{PRIMARY};text-decoration:underline">Kde spát a co vidět</a>
-  </div>
-  {direct_note}
-  <div style="font-family:{FONT_BODY};font-size:12px;color:{MUTED};margin-top:14px">Zdroj {escape(source)}, cena zjištěna {observed} UTC.</div>
+  <div style="font-family:{FONT_BODY};font-size:12px;line-height:1.5;color:{MUTED};margin-top:14px">{escape(price_note(obs, verdict))}</div>
   {photo_credit}
 </td></tr></table>
 </td></tr>""")
 
         texts.append("\n".join([
-            f"{'[MOŽNÁ CHYBA V CENĚ] ' if verdict.is_error_fare else ''}{_headline(obs)} – {trip_type(obs)}",
-            f"{_place(obs.origin)} → {_place(obs.destination)}",
-            _dates(obs),
-            f"Cena: {_money(obs.price_czk)}"
-            + (f" ({_money(verdict.total_cost_czk)} i s dopravou na letiště)" if access > 0 else ""),
+            f"{_headline(obs)} – {trip}",
+            route, dates, *rest,
+            f"Cena: {_money(obs.price_czk)}",
             *[f"- {r}" for r in verdict.reasons],
-            f"Porovnat ceny: {flight_url}",
-            *([f"Koupit u dopravce ({direct[0]}): {direct[1]}"] if direct else []),
-            f"Kde spát a co vidět: {page_url}",
-            f"Zdroj {source}, cena zjištěna {observed} UTC.",
+            f"Zjistit víc: {page_url}",
+            price_note(obs, verdict),
         ]))
 
     warning = (
-        "Ceny se mění po hodinách a některé zdroje mají zpoždění až několik dní. "
+        "Ceny letenek se mění a některé zdroje se aktualizují se zpožděním. "
         "Než začneš plánovat, ověř si cenu na odkazu."
     )
     count = len(ordered)
@@ -355,7 +297,7 @@ def format_email(
 <html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
 <style>@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Outfit:wght@400;500;600&display=swap');
-a.btn-outline:hover {{ background-color:{PRIMARY} !important; color:#ffffff !important; }}</style>
+</style>
 </head>
 <body style="margin:0;padding:0;background:{BG};font-family:{FONT_BODY};color:{TEXT}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{BG}">
