@@ -1,7 +1,7 @@
 """Rozdělení období na měsíce pro dotazy na Ryanair."""
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, timezone
 
 from pipeline import month_windows
 
@@ -81,3 +81,10 @@ def test_prestupni_uzly_maji_souradnice():
 
     for iata in CONNECTION_HUBS:
         assert iata in AIRPORTS, iata
+
+
+def test_zacatek_dne_v_praze():
+    from pipeline import start_of_local_day
+    # 23:30 UTC 7. 12. je v Praze už 8. 12. 0:30
+    zacatek = start_of_local_day(datetime(2026, 12, 7, 23, 30, tzinfo=timezone.utc))
+    assert zacatek.astimezone(timezone.utc) == datetime(2026, 12, 7, 23, 0, tzinfo=timezone.utc)

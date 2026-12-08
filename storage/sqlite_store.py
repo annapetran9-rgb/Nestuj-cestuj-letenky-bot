@@ -169,6 +169,11 @@ class SQLiteStore:
         )
         return [self._to_sent_alert(*row) for row in cursor.fetchall()]
 
+    def regular_alert_since(self, since: datetime) -> bool:
+        sql = ("SELECT 1 FROM alerts_sent WHERE is_error_fare = 0 AND sent_at >= ? LIMIT 1")
+        cursor = self.conn.execute(sql, (since.astimezone(timezone.utc).isoformat(),))
+        return cursor.fetchone() is not None
+
     @staticmethod
     def _to_sent_alert(destination: str, price: float | None, sent_at: str) -> SentAlert:
         moment = datetime.fromisoformat(sent_at)

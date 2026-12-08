@@ -144,3 +144,14 @@ def test_odkaz_se_neuklada(store):
     obs = fare()
     store.add_observations([obs])
     assert store.recent_observations()[0].deep_link is None
+
+
+def test_ranni_souhrn_se_pozna_podle_bezne_akce(store):
+    pred_hodinou = datetime.now(timezone.utc) - timedelta(hours=1)
+    assert store.regular_alert_since(pred_hodinou) is False
+    # chyba v ceně se za ranní souhrn nepočítá
+    store.mark_alerted("chyba", "PRG", "MNL", 5000.0, 9.0, True, "telegram+email")
+    assert store.regular_alert_since(pred_hodinou) is False
+    store.mark_alerted("akce", "PRG", "BKK", 9000.0, 3.0, False, "telegram+email")
+    assert store.regular_alert_since(pred_hodinou) is True
+    assert store.regular_alert_since(datetime.now(timezone.utc) + timedelta(hours=1)) is False

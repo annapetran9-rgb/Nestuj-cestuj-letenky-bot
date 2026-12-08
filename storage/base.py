@@ -94,6 +94,13 @@ class Store(Protocol):
         """Nabídky odeslané za posledních N dní — pro pauzu u destinace a denní limit."""
         ...
 
+    def regular_alert_since(self, since: datetime) -> bool:
+        """Odešla od `since` aspoň jedna běžná akce (ne chyba v ceně)?
+
+        Podle toho se pozná, že ranní souhrn už dnes proběhl.
+        """
+        ...
+
     def mark_alerted(
         self,
         fingerprint: str,

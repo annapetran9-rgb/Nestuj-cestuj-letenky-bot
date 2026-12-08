@@ -17,6 +17,7 @@ import logging
 import sys
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from analysis.airports import (
     CONNECTION_HUBS, DEFAULT_ORIGINS, LONG_HAUL_ORIGINS, LONG_HAUL_TARGETS,
@@ -34,6 +35,8 @@ from notify import mailer, telegram
 from notify.format import format_email, format_plain, format_telegram
 from notify.links import aviasales_link, offer_page_link
 from storage.base import RETENTION_DAYS, Store, open_store
+
+PRAGUE = ZoneInfo("Europe/Prague")
 
 log = logging.getLogger("pipeline")
 
@@ -226,12 +229,23 @@ def collect(
         store.close()
 
 
+def start_of_local_day(now: datetime | None = None) -> datetime:
+    """Dnešní půlnoc v Praze (pro otázku „odešel už dnes ranní souhrn?")."""
+    local = (now or datetime.now(timezone.utc)).astimezone(PRAGUE)
+    return local.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
 def analyze(settings: Settings, notify: bool, hours: int = 24,
             errors_only: bool = False) -> int:
     """Vyhodnotí nedávná pozorování a případně pošle alerty."""
     store: Store = open_store(settings.database_url, settings.sqlite_path)
     sent = 0
     try:
+        if errors_only and not store.regular_alert_since(start_of_local_day()):
+            # GitHub plánované běhy občas vynechá nebo hodně zpozdí. Když ranní
+            # souhrn dnes neodešel, pošle ho nejbližší hodinová kontrola.
+            log.warning("ranní souhrn dnes neodešel — posílám ho teď")
+            errors_only = False
         candidates = store.recent_observations(hours=hours)
         log.info("vyhodnocuji %d pozorování z posledních %d h",
                  len(candidates), hours)
