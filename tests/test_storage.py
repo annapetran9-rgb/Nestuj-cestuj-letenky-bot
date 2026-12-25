@@ -125,12 +125,12 @@ def test_hromadna_historie_nemicha_zpatecni_a_jednosmerne(store):
     )
     store.add_observations([fare(14000, observed_at=stare), fare(15000, observed_at=stare),
                             jednosmerna, fare(4200)])
-    history = store.route_prices_bulk(("PRG",), exclude_recent_hours=24)
-    assert sorted(history[("PRG", "MNL", "2027-03", False)]) == [14000.0, 15000.0]
-    assert history[("PRG", "MNL", "2027-03", True)] == [6000.0]
-    # nejnovější okno (kandidát 4200) se do historie nepočítá
-    assert 4200.0 not in history[("PRG", "MNL", "2027-03", False)]
-    assert store.route_prices_bulk(("VIE",)) == {}
+    history = store.route_baselines_bulk(("PRG",), exclude_recent_hours=24)
+    zpatecni = history[("PRG", "MNL", "2027-03", False)]
+    assert (zpatecni.count, zpatecni.lowest, zpatecni.median) == (2, 14000.0, 14500.0)
+    assert history[("PRG", "MNL", "2027-03", True)].median == 6000.0
+    # nejnovější okno (kandidát 4200) se do historie nepočítá — viz lowest výše
+    assert store.route_baselines_bulk(("VIE",)) == {}
 
 
 def test_stara_pozorovani_se_mazou(store):
@@ -155,3 +155,9 @@ def test_ranni_souhrn_se_pozna_podle_bezne_akce(store):
     store.mark_alerted("akce", "PRG", "BKK", 9000.0, 3.0, False, "telegram+email")
     assert store.regular_alert_since(pred_hodinou) is True
     assert store.regular_alert_since(datetime.now(timezone.utc) + timedelta(hours=1)) is False
+
+
+def test_nedavna_pozorovani_jen_z_vybranych_letist(store):
+    store.add_observations([fare()])
+    assert len(store.recent_observations(origins=("PRG", "VIE"))) == 1
+    assert store.recent_observations(origins=("VIE",)) == []

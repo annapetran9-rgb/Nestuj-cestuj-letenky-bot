@@ -9,6 +9,7 @@ from typing import Sequence
 from collectors.base import FareObservation
 from collectors.photos import Photo
 from config import ROOT
+from analysis.baseline import Baseline, compute_baseline
 from analysis.selection import SentAlert
 from storage.base import REPEAT_INTERVAL_HOURS, RETENTION_DAYS, skip_repeats
 
@@ -81,37 +82,49 @@ class SQLiteStore:
         )
         return [row[0] for row in cursor.fetchall()]
 
-    def route_prices_bulk(
+    def route_baselines_bulk(
         self, origins: Sequence[str], days_back: int = 90,
         exclude_recent_hours: int = 0,
-    ) -> dict[tuple[str, str, str, bool], list[float]]:
+    ) -> dict[tuple[str, str, str, bool], Baseline]:
         now = datetime.now(timezone.utc)
         since = (now - timedelta(days=days_back)).isoformat()
         until = (now - timedelta(hours=exclude_recent_hours)).isoformat()
-        result: dict[tuple[str, str, str, bool], list[float]] = {}
         if not origins:
-            return result
-        marks = ",".join(['?'] * len(origins))
+            return {}
+        marks = ",".join("?" * len(origins))
         cur = self.conn.execute(
             f"""SELECT origin, destination, depart_month, return_date IS NULL, price_czk
                 FROM fare_observations
                 WHERE origin IN ({marks})
                   AND observed_at >= ? AND observed_at < ?
-                  AND price_czk IS NOT NULL""",
+                  AND price_czk > 0""",
             (*origins, since, until),
         )
+        # SQLite percentily neumí, ale je to místní soubor — počítá se tady.
+        prices: dict[tuple[str, str, str, bool], list[float]] = {}
         for origin, destination, month, one_way, price in cur.fetchall():
-            result.setdefault((origin, destination, month, bool(one_way)), []).append(float(price))
+            prices.setdefault((origin, destination, month, bool(one_way)), []).append(price)
+        result: dict[tuple[str, str, str, bool], Baseline] = {}
+        for key, values in prices.items():
+            baseline = compute_baseline(values)
+            if baseline is not None:
+                result[key] = baseline
         return result
 
-    def recent_observations(self, hours: int = 24) -> list[FareObservation]:
+    def recent_observations(
+        self, hours: int = 24, origins: Sequence[str] | None = None,
+    ) -> list[FareObservation]:
         since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
+        where, params = "observed_at >= ?", [since]
+        if origins is not None:
+            where += f" AND origin IN ({','.join('?' * len(origins))})"
+            params.extend(origins)
         cursor = self.conn.execute(
-            """SELECT source, origin, destination, depart_date, return_date, price, currency, price_czk, airline, flight_number, transfers, deep_link, observed_at
+            f"""SELECT source, origin, destination, depart_date, return_date, price, currency, price_czk, airline, flight_number, transfers, deep_link, observed_at
                FROM fare_observations
-               WHERE observed_at >= ?
+               WHERE {where}
                ORDER BY observed_at DESC""",
-            (since,),
+            params,
         )
         return [self._row_to_observation(r) for r in cursor.fetchall()]
 

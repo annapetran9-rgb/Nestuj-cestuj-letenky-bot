@@ -13,8 +13,11 @@ from typing import Sequence
 from collectors.base import FareObservation
 from collectors.photos import Photo
 from config import ROOT
+from analysis.baseline import Baseline
 from analysis.selection import SentAlert
-from storage.base import REPEAT_INTERVAL_HOURS, RETENTION_DAYS, skip_repeats
+from storage.base import (
+    REPEAT_INTERVAL_HOURS, RETENTION_DAYS, QuotaExceededError, skip_repeats,
+)
 
 log = logging.getLogger(__name__)
 
@@ -35,6 +38,10 @@ class PostgresStore:
                 self.conn = psycopg.connect(dsn, autocommit=True)
                 break
             except Exception as exc:  # noqa: BLE001 — probouzení free tieru
+                if "exceeded the quota" in str(exc):
+                    raise QuotaExceededError(
+                        "databáze má vyčerpaný měsíční limit tarifu"
+                    ) from exc
                 last_error = exc
                 log.warning("databáze se probouzí, zkouším znovu (%s)", exc)
                 time.sleep(2 ** attempt)
@@ -55,21 +62,35 @@ class PostgresStore:
         with self.conn.cursor() as cur:
             cur.execute(schema)
 
-    def _recent_fingerprints(self) -> dict[str, datetime]:
-        """fingerprint → čas posledního uložení, za posledních N hodin."""
+    def _recent_fingerprints(self, fingerprints: Sequence[str]) -> dict[str, datetime]:
+        """fingerprint → čas posledního uložení, za posledních N hodin.
+
+        Ptá se jen na předané nabídky a zpátky chodí místo dlouhých textů pořadové
+        číslo a čas v sekundách — odchozí přenos z databáze je měsíčně omezený.
+        """
         since = (
             datetime.now(timezone.utc) - timedelta(hours=REPEAT_INTERVAL_HOURS)
         ).isoformat()
+        unique = list(dict.fromkeys(fingerprints))
         with self.conn.cursor() as cur:
             cur.execute(
-                """SELECT fingerprint, MAX(observed_at) FROM fare_observations
-                   WHERE observed_at >= %s GROUP BY fingerprint""",
-                (since,),
+                """SELECT w.n, EXTRACT(EPOCH FROM MAX(f.observed_at)::timestamptz)::bigint
+                   FROM fare_observations f
+                   JOIN unnest(%s::text[]) WITH ORDINALITY AS w(fingerprint, n)
+                     ON w.fingerprint = f.fingerprint
+                   WHERE f.observed_at >= %s GROUP BY w.n""",
+                (unique, since),
             )
-            return {r[0]: datetime.fromisoformat(r[1]) for r in cur.fetchall()}
+            return {
+                unique[n - 1]: datetime.fromtimestamp(seconds, timezone.utc)
+                for n, seconds in cur.fetchall()
+            }
 
     def add_observations(self, observations: Sequence[FareObservation]) -> int:
-        fresh = skip_repeats(observations, self._recent_fingerprints())
+        fresh = skip_repeats(
+            observations,
+            self._recent_fingerprints([o.fingerprint() for o in observations]),
+        )
         rows = [
             (
                 o.source, o.origin, o.destination,
@@ -112,40 +133,54 @@ class PostgresStore:
             )
             return [r[0] for r in cur.fetchall()]
 
-    def route_prices_bulk(
+    def route_baselines_bulk(
         self, origins: Sequence[str], days_back: int = 90,
         exclude_recent_hours: int = 0,
-    ) -> dict[tuple[str, str, str, bool], list[float]]:
+    ) -> dict[tuple[str, str, str, bool], Baseline]:
         now = datetime.now(timezone.utc)
         since = (now - timedelta(days=days_back)).isoformat()
         until = (now - timedelta(hours=exclude_recent_hours)).isoformat()
-        result: dict[tuple[str, str, str, bool], list[float]] = {}
-        if not origins:
-            return result
-        marks = ",".join(['%s'] * len(origins))
+        # percentile_cont interpoluje lineárně, stejně jako analysis.baseline.
+        # Přetypování přes text: price_czk je REAL a přímý převod na float8 by
+        # z 1165.3 udělal 1165.30004…, takže by neseděla porovnání s kandidátem.
         with self.conn.cursor() as cur:
             cur.execute(
-                f"""SELECT origin, destination, depart_month, return_date IS NULL, price_czk
-                    FROM fare_observations
-                    WHERE origin IN ({marks})
-                      AND observed_at >= %s AND observed_at < %s
-                      AND price_czk IS NOT NULL""",
-                (*origins, since, until),
+                """SELECT origin, destination, depart_month, one_way, COUNT(*), MIN(price),
+                          percentile_cont(ARRAY[0.05, 0.10, 0.25, 0.5])
+                              WITHIN GROUP (ORDER BY price)
+                   FROM (SELECT origin, destination, depart_month,
+                                return_date IS NULL AS one_way,
+                                price_czk::text::float8 AS price
+                         FROM fare_observations
+                         WHERE origin = ANY(%s)
+                           AND observed_at >= %s AND observed_at < %s
+                           AND price_czk > 0) AS history
+                   GROUP BY origin, destination, depart_month, one_way""",
+                (list(origins), since, until),
             )
-            rows = cur.fetchall()
-        for origin, destination, month, one_way, price in rows:
-            result.setdefault((origin, destination, month, bool(one_way)), []).append(float(price))
-        return result
+            return {
+                (origin, destination, month, one_way): Baseline(
+                    count=count, lowest=lowest,
+                    p05=p[0], p10=p[1], p25=p[2], median=p[3],
+                )
+                for origin, destination, month, one_way, count, lowest, p in cur.fetchall()
+            }
 
-    def recent_observations(self, hours: int = 24) -> list[FareObservation]:
+    def recent_observations(
+        self, hours: int = 24, origins: Sequence[str] | None = None,
+    ) -> list[FareObservation]:
         since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
+        where, params = "observed_at >= %s", [since]
+        if origins is not None:
+            where += " AND origin = ANY(%s)"
+            params.append(list(origins))
         with self.conn.cursor() as cur:
             cur.execute(
-                """SELECT source, origin, destination, depart_date, return_date, price, currency, price_czk, airline, flight_number, transfers, deep_link, observed_at
+                f"""SELECT source, origin, destination, depart_date, return_date, price, currency, price_czk, airline, flight_number, transfers, deep_link, observed_at
                    FROM fare_observations
-                   WHERE observed_at >= %s
+                   WHERE {where}
                    ORDER BY observed_at DESC""",
-                (since,),
+                params,
             )
             return [self._row_to_observation(r) for r in cur.fetchall()]
 

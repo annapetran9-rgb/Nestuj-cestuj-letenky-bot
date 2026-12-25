@@ -23,7 +23,6 @@ from analysis.airports import (
     CONNECTION_HUBS, DEFAULT_ORIGINS, LONG_HAUL_ORIGINS, LONG_HAUL_TARGETS,
     ORIGIN_ACCESS_COST_CZK,
 )
-from analysis.baseline import compute_baseline
 from analysis.scoring import Verdict, score_fare
 from analysis.selection import select_deals
 from analysis.airports import airport
@@ -34,7 +33,7 @@ from config import Settings, load_dotenv
 from notify import mailer, telegram
 from notify.format import format_email, format_plain, format_telegram
 from notify.links import aviasales_link, offer_page_link
-from storage.base import RETENTION_DAYS, Store, open_store
+from storage.base import RETENTION_DAYS, QuotaExceededError, Store, open_store
 
 PRAGUE = ZoneInfo("Europe/Prague")
 
@@ -246,17 +245,17 @@ def analyze(settings: Settings, notify: bool, hours: int = 24,
             # souhrn dnes neodešel, pošle ho nejbližší hodinová kontrola.
             log.warning("ranní souhrn dnes neodešel — posílám ho teď")
             errors_only = False
-        candidates = store.recent_observations(hours=hours)
+        home_origins = tuple(ORIGIN_ACCESS_COST_CZK)
+        candidates = store.recent_observations(hours=hours, origins=home_origins)
         log.info("vyhodnocuji %d pozorování z posledních %d h",
                  len(candidates), hours)
 
-        # Celá historie jedním dotazem. Vynecháme stejné okno, z jakého bereme
+        # Statistika celé historie jedním dotazem, počítá ji databáze. Vynecháme stejné okno, z jakého bereme
         # kandidáty — jinak by si hodnocená nabídka snižovala vlastní laťku.
-        history = store.route_prices_bulk(
-            tuple(ORIGIN_ACCESS_COST_CZK), exclude_recent_hours=hours,
+        baselines = store.route_baselines_bulk(
+            home_origins, exclude_recent_hours=hours,
         )
-        log.info("historie: %d tras × měsíců", len(history))
-        baselines: dict[tuple[str, str, str, bool], object] = {}
+        log.info("historie: %d tras × měsíců", len(baselines))
         # Na jednu trasu a termín jen nejlepší cena (kandidáti jsou seřazení
         # od nejnižší ceny, první výskyt vyhrává).
         seen_trips: set[tuple[str, str, str, str]] = set()
@@ -280,12 +279,9 @@ def analyze(settings: Settings, notify: bool, hours: int = 24,
 
             # Zpáteční a jednosměrné letenky mají každá svou historii.
             key = (obs.origin, obs.destination, obs.depart_month, not obs.is_round_trip)
-            if key not in baselines:
-                baselines[key] = compute_baseline(history.get(key, []))
-
             verdict = score_fare(
                 obs,
-                baselines[key],  # type: ignore[arg-type]
+                baselines.get(key),
                 min_history=settings.min_history_observations,
                 deal_drop_threshold=settings.deal_drop_threshold,
                 error_fare_drop_threshold=settings.error_fare_drop_threshold,
@@ -469,6 +465,20 @@ def main(argv: list[str] | None = None) -> int:
         format="%(levelname)-7s %(name)s: %(message)s",
     )
 
+    try:
+        run_command(settings, args)
+    except QuotaExceededError as exc:
+        # Sám se rozběhne, až se limit obnoví. Kdyby každý hodinový běh skončil
+        # chybou, GitHub by majitelce poslal desítky e-mailů denně. Proto hlásí
+        # chybu jen ranní souhrn (jednou denně), ostatní běhy jen varují.
+        print(f"::warning::Běh přeskočen: {exc}")
+        daily_run = args.command == "analyze" and args.notify and not args.errors_only
+        return 1 if daily_run else 0
+    return 0
+
+
+def run_command(settings: Settings, args: argparse.Namespace) -> None:
+    """Spustí zvolený příkaz."""
     if args.command == "collect":
         origins = [o.strip().upper() for o in args.origins.split(",") if o.strip()]
         collect(settings, origins, dry_run=args.dry_run, long_haul=args.long_haul)
@@ -477,7 +487,6 @@ def main(argv: list[str] | None = None) -> int:
                 errors_only=args.errors_only)
     elif args.command == "stats":
         stats(settings)
-    return 0
 
 
 if __name__ == "__main__":
