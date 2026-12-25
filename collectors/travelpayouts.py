@@ -88,8 +88,11 @@ def parse_prices(payload: dict[str, Any], marker: str = "") -> list[FareObservat
                         f"{item.get('airline') or ''}{item.get('flight_number') or ''}"
                         or None
                     ),
-                    transfers=int(
-                        item.get("transfers") or item.get("number_of_changes") or 0
+                    # horší z obou směrů: přímo tam a dvěma přestupy zpět
+                    # není přímý let
+                    transfers=max(
+                        int(item.get("transfers") or item.get("number_of_changes") or 0),
+                        int(item.get("return_transfers") or 0),
                     ),
                     deep_link=deep_link,
                 )

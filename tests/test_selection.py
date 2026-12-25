@@ -1,6 +1,7 @@
 """Výběr nabídek k odeslání — max za den, každá destinace jednou, pauza 7 dní."""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 
 from analysis.scoring import Verdict
@@ -21,7 +22,7 @@ def deal(dest: str, price: float, score: float = 3.0, error: bool = False, origi
 
 def test_kazda_destinace_jen_jednou_ta_nejlepsi():
     chosen = select_deals([deal("IST", 2600, origin="MUC"), deal("IST", 2400, origin="VIE"),
-                           deal("IST", 2500, origin="PRG")], [], now=NOW)
+                           deal("IST", 2500, origin="BUD")], [], now=NOW)
     assert len(chosen) == 1
     assert chosen[0][0].origin == "VIE"
 
@@ -51,15 +52,39 @@ def test_cil_v_okoli_cr_neni_nabidka():
     assert select_deals([deal("KRK", 1000), deal("VIE", 900)], [], now=NOW) == []
 
 
-def test_nejvys_dve_nabidky_z_regionu():
+def test_nejvys_tri_nabidky_z_evropy():
     deals = [deal(d, 900, score=4.0, saving=s) for d, s in
-             [("BCN", 3000), ("LIS", 2900), ("ATH", 2800)]]
+             [("BCN", 3000), ("LIS", 2900), ("ATH", 2800), ("MAD", 2700)]]
     deals.append(deal("BKK", 9000, score=3.0, saving=100))
     chosen = [c[0].destination for c in select_deals(deals, [], now=NOW)]
-    assert chosen == ["BCN", "LIS", "BKK"]
+    assert chosen == ["BCN", "LIS", "ATH", "BKK"]
 
 
 def test_chyba_v_cene_projde_i_po_vycerpani_limitu():
     sent = [SentAlert("XXX", 900, NOW - timedelta(hours=2))] * 6
     chosen = select_deals([deal("AAA", 1000), deal("MLE", 4000, error=True)], sent, now=NOW)
     assert [c[0].destination for c in chosen] == ["MLE"]
+
+
+def test_odlet_z_ceska_ma_prednost():
+    chosen = select_deals([deal("IST", 2400, origin="VIE"), deal("IST", 2500)], [], now=NOW)
+    assert chosen[0][0].origin == "PRG"
+
+
+def test_polovina_mist_pro_odlety_z_ceska():
+    """I slabší české nabídky dostanou místo, zahraniční doplní zbytek."""
+    deals = [deal(d, 3000, score=6.0, origin="VIE") for d in ("BKK", "JFK", "CPT", "DXB", "GIG", "SYD")]
+    deals += [deal(d, 2000, score=2.5) for d in ("BCN", "DOH", "RAK", "LIS")]
+    chosen = select_deals(deals, [], now=NOW)
+    assert len(chosen) == 6
+    assert sum(c[0].origin == "PRG" for c in chosen) == 3
+
+
+def one_way(dest: str, score: float):
+    obs, verdict = deal(dest, 1500, score=score)
+    return replace(obs, return_date=None), verdict
+
+
+def test_jednosmerka_jen_vyjimecna_a_jedna_denne():
+    assert select_deals([one_way("BKK", 3.0)], [], now=NOW) == []
+    assert len(select_deals([one_way("BKK", 4.0), one_way("DXB", 5.0)], [], now=NOW)) == 1
