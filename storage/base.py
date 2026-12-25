@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from typing import Protocol, Sequence, runtime_checkable
 
+from analysis.baseline import Baseline
 from analysis.selection import SentAlert
 from collectors.base import FareObservation
 from collectors.photos import Photo
@@ -23,6 +24,14 @@ REPEAT_INTERVAL_HOURS = 24
 #: Pozorování starší než tohle se mažou. Baseline bere posledních 90 dní, ale
 #: bezplatný Neon má 512 MB — 75 dní je kompromis, který se do limitu vejde.
 RETENTION_DAYS = 75
+
+
+class QuotaExceededError(RuntimeError):
+    """Databáze je zastavená, protože je vyčerpaný měsíční limit tarifu.
+
+    Není to chyba robota a opakování nepomůže: databáze se sama rozběhne
+    v dalším zúčtovacím období (nebo po přechodu na placený tarif).
+    """
 
 
 @runtime_checkable
@@ -59,23 +68,33 @@ class Store(Protocol):
         """
         ...
 
-    def route_prices_bulk(
+    def route_baselines_bulk(
         self,
         origins: Sequence[str],
         days_back: int = 90,
         exclude_recent_hours: int = 0,
-    ) -> dict[tuple[str, str, str, bool], list[float]]:
-        """Celá historie najednou: (odlet, cíl, měsíc, jednosměrná?) → ceny v CZK.
+    ) -> dict[tuple[str, str, str, bool], Baseline]:
+        """Statistika celé historie: (odlet, cíl, měsíc, jednosměrná?) → Baseline.
 
-        Jeden dotaz místo tisíců — databáze je v cloudu a každý dotaz stojí
-        desítky milisekund. Zpáteční a jednosměrné letenky se NIKDY nemíchají:
-        jednosměrka by vedle zpátečních cen vypadala jako chyba v ceně.
+        Backend v cloudu musí statistiku spočítat přímo v databázi a poslat jen
+        výsledek. Stahovat při každém běhu všechny ceny vyčerpalo v prosinci 2026
+        měsíční limit bezplatného Neonu (5 GB přenosu) a robot se zastavil.
+        Výsledek musí odpovídat `analysis.baseline.compute_baseline`.
+
+        Zpáteční a jednosměrné letenky se NIKDY nemíchají: jednosměrka by vedle
+        zpátečních cen vypadala jako chyba v ceně.
         Pro `exclude_recent_hours` platí totéž co u `route_prices`.
         """
         ...
 
-    def recent_observations(self, hours: int = 24) -> list[FareObservation]:
-        """Pozorování z posledních N hodin — kandidáti na vyhodnocení."""
+    def recent_observations(
+        self, hours: int = 24, origins: Sequence[str] | None = None,
+    ) -> list[FareObservation]:
+        """Pozorování z posledních N hodin — kandidáti na vyhodnocení.
+
+        `origins` omezí výběr na daná odletová letiště (None = všechna), ať se
+        z databáze zbytečně nestahují úseky, které se stejně nevyhodnocují.
+        """
         ...
 
     def observation_count(self) -> int: ...

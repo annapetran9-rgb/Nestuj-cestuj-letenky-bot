@@ -23,7 +23,7 @@ Tento soubor je závazný. Když se v něm něco neshoduje s kódem, ptej se —
    (`origin|destination|depart|return|price`). Co už bylo odesláno, se neposílá znovu.
    Navíc platí: na jednu trasu a termín jde jen nejlepší cena. Dvě skoro stejné
    nabídky na stejný termín jsou pro čtenáře šum.
-6. **Kandidát se nikdy nepočítá do své vlastní historie.** `route_prices` se volá
+6. **Kandidát se nikdy nepočítá do své vlastní historie.** `route_prices` i `route_baselines_bulk` se volají
    s `exclude_recent_hours` rovným okénku, z jakého se berou kandidáti. Kdyby se
    hodnocená nabídka počítala do baseline, snižovala by si sama laťku a výjimečná
    cena by vypadala jako běžná. Tohle je snadné omylem rozbít a projeví se to tím,
@@ -118,6 +118,14 @@ Bezplatný Neon má 512 MB. Proto: `deep_link` se neukládá, pozorování star�
 než `RETENTION_DAYS` (75) se mažou při každém sběru, u dálkových tras se bere
 20 termínů. Odhad ustáleného stavu ~400 MB — při růstu nad limit sniž
 `RETENTION_DAYS` nebo `LONG_HAUL_RESULTS_PER_ROUTE`.
+
+## Měsíční přenos z databáze
+
+Bezplatný Neon má i měsíční limit přenosu (5 GB) a výpočetního času (100 CU-hodin).
+Po vyčerpání databázi zastaví do dalšího zúčtovacího období; stalo se to
+23. 12. 2026. Proto: statistiku historie počítá databáze (`route_baselines_bulk`),
+nikdy nestahuj celou historii do Pythonu. Při vyčerpaném limitu běhy končí jen
+varováním, chybou skončí jednou denně ranní souhrn.
 
 ## Co zatím chybí a ví se o tom
 
