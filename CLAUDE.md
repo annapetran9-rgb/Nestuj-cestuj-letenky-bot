@@ -97,7 +97,10 @@ Tento soubor je závazný. Když se v něm něco neshoduje s kódem, ptej se —
   „Levné letenky"), denní souhrn místo e-mailu po každém běhu
 
 - [x] 4b. Výběr nabídek (`analysis/selection.py`): každá destinace 1×, pauza 7 dní,
-  max `MAX_ALERTS_PER_DAY` denně, max 2 na region; chyby v ceně mimo limit.
+  max `MAX_ALERTS_PER_DAY` denně, max 2 na region (Evropa 3); chyby v ceně mimo limit.
+  Od 25. 12. 2026 (přání majitelky): `analysis/usefulness.py` vyřadí cesty, na které by
+  nikdo nejel (přestupy, délka pobytu), polovina míst patří přednostně odletům z Česka,
+  jednosměrka nejvýš jedna denně.
   Alerty zapnuté 7. 12. 2026: ráno souhrn, přes den hodinově jen chyby v ceně.
 
 Když dokončíš milník, zaškrtni ho tady.

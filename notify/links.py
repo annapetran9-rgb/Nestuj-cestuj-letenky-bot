@@ -87,7 +87,9 @@ def offer_page_link(
         "zeme": info.country if info else (country_name or ""),
         "odlet": observation.origin,
         # kód dopravce pro tlačítko „Koupit u dopravce" (stránka si ho ověří sama)
-        "dopravce": "FR" if observation.source == "ryanair" else (observation.airline or ""),
+        # u letu s přestupem se neposílá: jedna aerolinka celou cestu prodávat nemusí
+        "dopravce": ("FR" if observation.source == "ryanair"
+                     else "" if observation.transfers else (observation.airline or "")),
         "od": observation.depart_date.isoformat(),
         **(
             {"do": observation.return_date.isoformat()}

@@ -73,6 +73,29 @@ ORIGIN_ACCESS_COST_CZK: dict[str, float] = {
     "DRS": 600, "BER": 700, "LEJ": 700, "NUE": 900, "MUC": 1000,
 }
 
+#: Odlety z Česka mají ve výběru přednost (přání majitelky 25. 12. 2026).
+CZECH_ORIGINS: frozenset[str] = frozenset({"PRG", "BRQ", "OSR", "PED"})
+
+#: Cíle, o které má zájem hodně lidí — při podobné ceně mají ve výběru přednost.
+#: Kódy letišť i měst (Travelpayouts posílá obojí).
+POPULAR_DESTINATIONS: frozenset[str] = frozenset({
+    # města a moře v Evropě
+    "ROM", "FCO", "CIA", "MIL", "BGY", "MXP", "VCE", "TSF", "NAP", "PSA", "BLQ",
+    "CTA", "PMO", "BRI", "CAG", "OLB", "MLA", "LON", "STN", "LTN", "LGW", "LHR",
+    "EDI", "DUB", "PAR", "CDG", "ORY", "BVA", "NCE", "AMS", "CPH", "STO", "ARN",
+    "OSL", "REK", "KEF", "BCN", "GRO", "MAD", "VLC", "ALC", "AGP", "SVQ", "PMI",
+    "IBZ", "TFS", "TCI", "LPA", "ACE", "FUE", "LIS", "OPO", "FAO", "FNC", "ATH",
+    "SKG", "HER", "CHQ", "RHO", "CFU", "JTR", "ZTH", "KGS", "LCA", "PFO", "SPU",
+    "DBV", "TIA", "IST", "AYT",
+    # za teplem
+    "DXB", "AUH", "DOH", "MCT", "AMM", "RAK", "AGA", "HRG", "RMF", "SSH", "CAI",
+    # daleko
+    "BKK", "HKT", "SGN", "HAN", "SIN", "KUL", "DPS", "MNL", "CEB", "TYO", "NRT",
+    "HND", "OSA", "KIX", "SEL", "ICN", "CMB", "MLE", "NYC", "JFK", "EWR", "MIA",
+    "LAX", "SFO", "YTO", "YYZ", "CUN", "PUJ", "HAV", "SJO", "ZNZ", "CPT", "MRU",
+    "SEZ", "NBO", "RIO", "GIG", "SYD",
+})
+
 #: Výchozí cluster pro plošné skenování (Ryanair „kamkoliv" + Travelpayouts
 #: „co je teď levné"). Všechna letiště, pro která známe cenu dopravy z ČR.
 DEFAULT_ORIGINS: tuple[str, ...] = tuple(ORIGIN_ACCESS_COST_CZK)

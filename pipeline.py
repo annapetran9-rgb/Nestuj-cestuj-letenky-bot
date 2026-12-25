@@ -20,11 +20,12 @@ from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from analysis.airports import (
-    CONNECTION_HUBS, DEFAULT_ORIGINS, LONG_HAUL_ORIGINS, LONG_HAUL_TARGETS,
+    CONNECTION_HUBS, CZECH_ORIGINS, DEFAULT_ORIGINS, LONG_HAUL_ORIGINS, LONG_HAUL_TARGETS,
     ORIGIN_ACCESS_COST_CZK,
 )
 from analysis.scoring import Verdict, score_fare
 from analysis.selection import select_deals
+from analysis.usefulness import makes_sense
 from analysis.airports import airport
 from collectors import fx, places, ryanair, travelpayouts
 from collectors.photos import Photo, fetch_photo, own_photo
@@ -45,6 +46,9 @@ SEARCH_WINDOW_DAYS = 180
 MIN_DAYS_AHEAD = 7
 #: Kolik nejlevnějších termínů si brát z jednoho cíleného dotazu na dálkovou trasu.
 LONG_HAUL_RESULTS_PER_ROUTE = 20
+#: U zpátečních letů z Česka se jich načte víc: nejlevnější bývají cesty na dvě
+#: noci s více přestupy, které se neposílají, a rozumné termíny by chyběly.
+CZECH_LONG_HAUL_FETCH = 100
 
 
 def _add_czk(observations: list[FareObservation]) -> list[FareObservation]:
@@ -123,6 +127,16 @@ def long_haul_origin_now(now: datetime | None = None) -> str:
     return LONG_HAUL_ORIGINS[hours_since_epoch % len(LONG_HAUL_ORIGINS)]
 
 
+def cheapest_and_sensible(
+    fares: list[FareObservation], count: int = LONG_HAUL_RESULTS_PER_ROUTE,
+) -> list[FareObservation]:
+    """`count` nejlevnějších a k nim až `count` dalších, které dávají smysl.
+
+    Zbytek se zahodí, ať databáze zbytečně neroste. Vstup je seřazený podle ceny.
+    """
+    return fares[:count] + [o for o in fares[count:] if makes_sense(o)][:count]
+
+
 def collect(
     settings: Settings, origins: list[str], dry_run: bool,
     long_haul: str = "rotate",
@@ -179,16 +193,18 @@ def collect(
                     (origin, destination, True),
                     (destination, origin, True),
                 ):
-                    collected.extend(
+                    wide = leg_from in CZECH_ORIGINS and not one_way
+                    collected.extend(cheapest_and_sensible(
                         travelpayouts.fetch_prices_for_dates(
                             token=settings.travelpayouts_token,
                             origin=leg_from,
                             destination=leg_to,
                             one_way=one_way,
-                            limit=LONG_HAUL_RESULTS_PER_ROUTE,
+                            limit=(CZECH_LONG_HAUL_FETCH if wide
+                                   else LONG_HAUL_RESULTS_PER_ROUTE),
                             marker=settings.travelpayouts_marker,
                         )
-                    )
+                    ))
 
     # Přestupní uzly: nejlevnější jednosměrky dál po regionu (Singapur → Manila).
     # Jen stavební kameny pro kombinace, samostatně se z nich alert neposílá.
@@ -268,6 +284,9 @@ def analyze(settings: Settings, notify: bool, hours: int = 24,
                 continue
             if (obs.depart_date - date.today()).days < MIN_DAYS_AHEAD:
                 continue
+
+            if not makes_sense(obs):
+                continue  # levné, ale nikdo by na to nejel (analysis/usefulness.py)
 
             trip = (
                 obs.origin, obs.destination,
