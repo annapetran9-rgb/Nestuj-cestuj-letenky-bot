@@ -40,16 +40,16 @@ def test_kazdy_dalkovy_cil_ma_region_a_stropy():
 
 
 def test_dalkova_letiste_se_stridaji_po_hodinach():
-    """Za 7 po sobě jdoucích hodin musí přijít na řadu každé velké letiště."""
+    """Každou druhou hodinu Praha, na ostatní přijde řada do 12 hodin."""
     from datetime import datetime, timedelta, timezone
 
     from analysis.airports import LONG_HAUL_ORIGINS
     from pipeline import long_haul_origin_now
 
     start = datetime(2026, 11, 26, 10, 17, tzinfo=timezone.utc)
-    hours = [long_haul_origin_now(start + timedelta(hours=h))
-             for h in range(len(LONG_HAUL_ORIGINS))]
-    assert sorted(hours) == sorted(LONG_HAUL_ORIGINS)
+    hours = [long_haul_origin_now(start + timedelta(hours=h)) for h in range(12)]
+    assert set(hours) == set(LONG_HAUL_ORIGINS)
+    assert hours.count("PRG") == 6
     # v rámci jedné hodiny je výsledek stabilní
     assert long_haul_origin_now(start) == long_haul_origin_now(start + timedelta(minutes=30))
 
