@@ -121,10 +121,17 @@ def long_haul_origin_now(now: datetime | None = None) -> str:
     nejspíš zablokoval. Letiště se proto střídají po hodinách: každé přijde na
     řadu zhruba 3× denně, což stačí, protože data Travelpayouts jsou z cache
     a mění se v řádu hodin až dní.
+
+    Každou druhou hodinu je to Praha: odlety z Česka mají přednost a GitHub
+    plánované běhy často vynechává (koncem prosince 2026 jich prošly 3 denně),
+    takže by se na ni v prostém střídání dostalo jednou za dva dny.
     """
     moment = now or datetime.now(timezone.utc)
     hours_since_epoch = int(moment.timestamp() // 3600)
-    return LONG_HAUL_ORIGINS[hours_since_epoch % len(LONG_HAUL_ORIGINS)]
+    if hours_since_epoch % 2:
+        return "PRG"
+    others = [origin for origin in LONG_HAUL_ORIGINS if origin != "PRG"]
+    return others[hours_since_epoch // 2 % len(others)]
 
 
 def cheapest_and_sensible(
@@ -276,6 +283,7 @@ def analyze(settings: Settings, notify: bool, hours: int = 24,
         # od nejnižší ceny, první výskyt vyhrává).
         seen_trips: set[tuple[str, str, str, str]] = set()
         deals: list[tuple[FareObservation, Verdict]] = []
+        czech_total = czech_sensible = 0
 
         for obs in sorted(candidates, key=lambda o: o.price_czk or 1e9):
             if not departs_near_home(obs):
@@ -285,9 +293,12 @@ def analyze(settings: Settings, notify: bool, hours: int = 24,
             if (obs.depart_date - date.today()).days < MIN_DAYS_AHEAD:
                 continue
 
+            is_czech = obs.origin in CZECH_ORIGINS
+            czech_total += is_czech
             if not makes_sense(obs):
                 continue  # levné, ale nikdo by na to nejel (analysis/usefulness.py)
 
+            czech_sensible += is_czech
             trip = (
                 obs.origin, obs.destination,
                 obs.depart_date.isoformat(),
@@ -310,6 +321,12 @@ def analyze(settings: Settings, notify: bool, hours: int = 24,
             seen_trips.add(trip)
             deals.append((obs, verdict))
 
+        log.info(
+            "odlety z Česka: %d cen, %d dává smysl, akce: %s",
+            czech_total, czech_sensible,
+            ", ".join(f"{o.origin}→{o.destination} {v.score}" for o, v in deals
+                      if o.origin in CZECH_ORIGINS) or "žádné",
+        )
         # Z desítek akcí vybrat ty, které stojí za to poslat (analysis/selection.py)
         sent_before = store.recent_alerts(days=7)
         chosen = [
